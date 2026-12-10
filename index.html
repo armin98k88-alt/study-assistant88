@@ -1,0 +1,1651 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="description" content="برنامه‌ریزی درسی، تایمر تمرکز، ثبت تست و تحلیل پیشرفت مطالعه">
+    <link rel="icon" type="image/png" href="./icons/icon-192.png">
+    <link rel="apple-touch-icon" href="./icons/icon-192.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>دستیار هوشمند مطالعه | برنامه‌ریزی و تحلیل</title>
+
+    <link rel="manifest" href="./manifest.json">
+    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Vazirmatn', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        },
+                        surface: {
+                            light: '#f8fafc',
+                            dark: '#0f172a',
+                            cardLight: '#ffffff',
+                            cardDark: '#1e293b'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Vazirmatn', sans-serif;
+            overscroll-behavior-y: none;
+            user-select: none;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+        }
+        header {
+            padding-top: calc(0.75rem + env(safe-area-inset-top));
+        }
+        nav {
+            padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .tab-content {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .progress-ring__circle {
+            transition: stroke-dashoffset 0.35s;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+    </style>
+</head>
+<body class="bg-surface-light dark:bg-surface-dark text-slate-800 dark:text-slate-100 transition-colors duration-300">
+
+    <!-- نوار بالایی -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800 px-4 py-3">
+        <div class="max-w-lg mx-auto flex items-center justify-between">
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 id="header-jalali-date" class="text-base font-bold text-slate-900 dark:text-white">در حال بارگذاری...</h1>
+                    <span id="user-level-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">
+                        سطح ۱
+                    </span>
+                </div>
+                <p id="header-gregorian-date" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-sans" dir="ltr">...</p>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="enableAudioAndNotifications()" id="alarm-permission-btn" class="p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 transition relative" title="فعال‌سازی زنگ هشدار و اعلان">
+                    <i data-lucide="bell-ring" class="w-5 h-5"></i>
+                    <span id="alarm-dot" class="w-2 h-2 rounded-full bg-rose-500 absolute top-2 right-2"></span>
+                </button>
+                <div class="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/50 px-3 py-1.5 rounded-2xl">
+                    <i data-lucide="flame" class="w-4 h-4 text-amber-500 fill-amber-500"></i>
+                    <span id="header-points" class="text-sm font-bold text-amber-700 dark:text-amber-300">۰</span>
+                </div>
+                <button onclick="toggleTheme()" class="p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" aria-label="تغییر تم">
+                    <i id="theme-icon" data-lucide="moon" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- محتوای اصلی -->
+    <main class="max-w-lg mx-auto px-4 pt-4">
+
+        <!-- تب ۱: برنامه‌ریزی -->
+        <section id="tab-plan" class="tab-content space-y-4">
+            <div class="bg-gradient-to-l from-indigo-600 to-violet-600 rounded-3xl p-4 text-white shadow-lg shadow-indigo-500/20 relative overflow-hidden">
+                <div class="relative z-10 flex items-center justify-between">
+                    <div class="space-y-1 max-w-[75%]">
+                        <span class="text-[11px] bg-white/20 px-2.5 py-0.5 rounded-full backdrop-blur-sm">جمله انگیزشی امروز</span>
+                        <p id="daily-quote" class="text-sm font-medium leading-relaxed pt-1">موفقیت مجموعه‌ای از تلاش‌های کوچک است که هر روز تکرار می‌شوند.</p>
+                    </div>
+                    <div class="text-center bg-white/15 backdrop-blur-md rounded-2xl p-2.5 min-w-[68px]">
+                        <span id="daily-progress-percent" class="text-lg font-extrabold block">۰٪</span>
+                        <span class="text-[10px] opacity-90">پیشرفت امروز</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-surface-cardDark p-3 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
+                <div class="flex items-center justify-between mb-2 px-1">
+                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">برنامه هفتگی (شنبه تا جمعه)</span>
+                    <button onclick="selectToday()" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">برو به امروز</button>
+                </div>
+                <div id="week-days-container" class="grid grid-cols-7 gap-1.5 text-center"></div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5">
+                <div class="bg-white dark:bg-surface-cardDark p-3 rounded-2xl border border-slate-100 dark:border-slate-800 text-center">
+                    <span class="text-[11px] text-slate-400 block">مطالعه ثبت شده</span>
+                    <span id="stat-day-minutes" class="text-base font-bold text-indigo-600 dark:text-indigo-400 mt-0.5 block">۰ دقیقه</span>
+                </div>
+                <div class="bg-white dark:bg-surface-cardDark p-3 rounded-2xl border border-slate-100 dark:border-slate-800 text-center">
+                    <span class="text-[11px] text-slate-400 block">تعداد تست</span>
+                    <span id="stat-day-tests" class="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">۰ تست</span>
+                </div>
+                <div class="bg-white dark:bg-surface-cardDark p-3 rounded-2xl border border-slate-100 dark:border-slate-800 text-center">
+                    <span class="text-[11px] text-slate-400 block">میانگین درصد</span>
+                    <span id="stat-day-accuracy" class="text-base font-bold text-amber-600 dark:text-amber-400 mt-0.5 block">۰٪</span>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-1 gap-2">
+                <h2 id="selected-day-title" class="text-sm font-bold text-slate-800 dark:text-slate-100">برنامه‌های امروز</h2>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="generateSmartPlan()" class="flex items-center gap-1 bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 text-[11px] font-bold px-2.5 py-2 rounded-xl active:scale-95 transition" title="پیشنهاد برنامه بر اساس عملکرد قبلی">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>برنامه هوشمند</span>
+                    </button>
+                    <button onclick="openAddTaskModal()" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-md shadow-indigo-500/25 active:scale-95 transition">
+                        <i data-lucide="plus" class="w-4 h-4"></i><span>برنامه جدید</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="tasks-list" class="space-y-2.5"></div>
+        </section>
+
+        <!-- تب ۲: تایمر مطالعه -->
+        <section id="tab-timer" class="tab-content hidden space-y-5">
+            <div class="bg-white dark:bg-surface-cardDark rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 text-center space-y-5">
+                <div class="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl">
+                    <button id="mode-pomodoro" onclick="setTimerMode('pomodoro')" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">
+                        پومودورو (۲۵ دقیقه)
+                    </button>
+                    <button id="mode-stopwatch" onclick="setTimerMode('stopwatch')" class="px-4 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 transition">
+                        کرنومتر آزاد
+                    </button>
+                </div>
+
+                <div class="max-w-xs mx-auto">
+                    <label class="text-xs text-slate-400 block mb-1.5">در حال مطالعه کدام درس هستی؟</label>
+                    <select id="timer-subject-select" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                </div>
+
+                <div class="relative w-56 h-56 mx-auto flex items-center justify-center">
+                    <svg class="w-full h-full" viewBox="0 0 120 120">
+                        <circle class="text-slate-100 dark:text-slate-800" stroke-width="7" stroke="currentColor" fill="transparent" r="52" cx="60" cy="60"/>
+                        <circle id="timer-progress-ring" class="progress-ring__circle text-indigo-600" stroke-width="7" stroke-dasharray="326.72" stroke-dashoffset="0" stroke-linecap="round" stroke="currentColor" fill="transparent" r="52" cx="60" cy="60"/>
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center">
+                        <span id="timer-display" class="text-4xl font-extrabold tracking-wider font-mono text-slate-800 dark:text-white">25:00</span>
+                        <span id="timer-status-text" class="text-xs text-slate-400 mt-1">آماده شروع تمرکز</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-center gap-3">
+                    <button id="timer-start-btn" onclick="toggleTimer()" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-7 py-3 rounded-2xl font-bold text-sm shadow-lg shadow-indigo-500/30 active:scale-95 transition">
+                        <i id="timer-play-icon" data-lucide="play" class="w-4 h-4 fill-current"></i>
+                        <span id="timer-btn-label">شروع</span>
+                    </button>
+                    <button onclick="resetTimer()" class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition" title="بازنشانی">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                    </button>
+                    <button onclick="saveTimerSession()" class="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition" title="ثبت زمان در کارنامه امروز">
+                        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-400">پس از پایان مطالعه، دکمه تیک سبز را بزن تا زمان مستقیماً در آمار امروز ثبت شود.</p>
+            </div>
+        </section>
+
+        <!-- تب ۳: آنالیز -->
+        <section id="tab-analytics" class="tab-content hidden space-y-4">
+            <div class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-bold">نمودار مطالعه هفتگی (دقیقه)</h3>
+                    <span id="weekly-total-hours" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-xl">مجموع: ۰ ساعت</span>
+                </div>
+                <div class="h-52 w-full">
+                    <canvas id="weeklyStudyChart"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
+                <h3 class="text-sm font-bold mb-3">سهم مطالعه و میانگین درصد هر درس</h3>
+                <div class="h-48 w-full flex items-center justify-center">
+                    <canvas id="subjectPieChart"></canvas>
+                </div>
+                <div id="subject-analytics-list" class="mt-4 space-y-2 border-t border-slate-100 dark:border-slate-800 pt-3"></div>
+            </div>
+        </section>
+
+        <!-- تب ۴: دستاوردها، دروس دلخواه و بکاپ -->
+        <section id="tab-settings" class="tab-content hidden space-y-4">
+            <div class="bg-gradient-to-l from-indigo-600 to-violet-600 text-white p-4 rounded-3xl shadow-lg space-y-2">
+                <div class="flex items-center gap-2"><i data-lucide="smartphone" class="w-5 h-5"></i><h3 class="font-bold text-sm">نصب اپلیکیشن روی گوشی</h3></div>
+                <p class="text-xs text-white/85 leading-6">برنامه را به صفحه اصلی اضافه کن تا مانند یک اپ مستقل باز شود. برای نصب، اتصال امن HTTPS لازم است.</p>
+                <button id="install-app-btn" onclick="installApp()" class="w-full bg-white text-indigo-700 font-extrabold py-2.5 rounded-2xl text-sm">نصب برنامه</button>
+                <p id="install-help" class="text-[10px] text-white/75">اگر دکمه نصب فعال نبود، از منوی Chrome گزینه «Install app» یا «Add to Home screen» را انتخاب کن.</p>
+            </div>
+            <div class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold flex items-center gap-1.5">
+                        <i data-lucide="bell-ring" class="w-4 h-4 text-indigo-500"></i>
+                        <span>تست صدا و اعلان هشدار گوشی</span>
+                    </h3>
+                </div>
+                <p class="text-xs text-slate-400 leading-relaxed">برای اطمینان از اینکه زنگ هشدار و اعلان گوشی به درستی کار می‌کنند، روی دکمه زیر بزن:</p>
+                <button onclick="testAlarmNow()" class="w-full bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 py-3 rounded-2xl text-xs font-bold transition">
+                    تست فوری زنگ و اعلان هشدار 🔔
+                </button>
+            </div>
+
+            <div class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold flex items-center gap-1.5">
+                        <i data-lucide="award" class="w-4 h-4 text-amber-500"></i>
+                        <span>مدال‌ها و پیشرفت انگیزشی</span>
+                    </h3>
+                    <span id="next-level-text" class="text-xs text-slate-400">تا سطح بعدی: ۱۰۰ امتیاز</span>
+                </div>
+                <div class="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                    <div id="level-progress-bar" class="bg-gradient-to-l from-amber-400 to-orange-500 h-full rounded-full transition-all duration-500" style="width: 30%"></div>
+                </div>
+                <div id="badges-grid" class="grid grid-cols-3 gap-2 pt-2"></div>
+            </div>
+
+            <div class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-3">
+                <h3 class="text-sm font-bold">مدیریت درس‌های من</h3>
+                <p class="text-xs text-slate-400">هر درسی که می‌خوانی را اضافه کن تا در برنامه‌ریزی و نمودارها نمایش داده شود.</p>
+                <div class="flex gap-2">
+                    <input id="new-subject-input" type="text" placeholder="نام درس (مثلاً: فیزیک، زبان...)" class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <input id="new-subject-color" type="color" value="#6366f1" class="w-11 h-11 rounded-2xl border-0 bg-transparent cursor-pointer">
+                    <button onclick="addCustomSubject()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 rounded-2xl text-sm font-bold transition">افزودن</button>
+                </div>
+                <div id="subjects-tags-list" class="flex flex-wrap gap-2 pt-1"></div>
+            </div>
+
+            <div class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-3">
+                <h3 class="text-sm font-bold flex items-center gap-1.5">
+                    <i data-lucide="folder-down" class="w-4 h-4 text-indigo-500"></i>
+                    <span>پشتیبان‌گیری در حافظه گوشی</span>
+                </h3>
+                <p class="text-xs text-slate-400 leading-relaxed">اطلاعات به صورت خودکار در حافظه گوشی ذخیره می‌شوند و بدون اینترنت هم در دسترس هستند:</p>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="exportDataBackup()" class="flex items-center justify-center gap-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 py-3 rounded-2xl text-xs font-bold transition">
+                        <i data-lucide="download" class="w-4 h-4 text-indigo-600"></i>
+                        <span>ذخیره فایل بکاپ</span>
+                    </button>
+                    <label class="flex items-center justify-center gap-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 py-3 rounded-2xl text-xs font-bold cursor-pointer transition">
+                        <i data-lucide="upload" class="w-4 h-4 text-emerald-600"></i>
+                        <span>بازیابی اطلاعات</span>
+                        <input type="file" accept=".json" onchange="importDataBackup(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- نوار ناوبری پایین -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg border-t border-slate-200/70 dark:border-slate-800 px-2 pt-2">
+        <div class="max-w-lg mx-auto grid grid-cols-4 gap-1">
+            <button onclick="switchTab('plan')" id="nav-plan" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/60 transition">
+                <i data-lucide="calendar-check-2" class="w-5 h-5"></i>
+                <span class="text-[11px] font-bold mt-1">برنامه‌ریزی</span>
+            </button>
+            <button onclick="switchTab('timer')" id="nav-timer" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                <i data-lucide="timer" class="w-5 h-5"></i>
+                <span class="text-[11px] font-medium mt-1">تایمر مطالعه</span>
+            </button>
+            <button onclick="switchTab('analytics')" id="nav-analytics" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+                <span class="text-[11px] font-medium mt-1">آنالیز</span>
+            </button>
+            <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                <i data-lucide="trophy" class="w-5 h-5"></i>
+                <span class="text-[11px] font-medium mt-1">دستاورد و دروس</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- مودال ۱: افزودن برنامه درسی با امکان نوشتن اسم درس دلخواه -->
+    <div id="task-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between">
+                <h3 id="modal-title" class="text-base font-bold">برنامه‌ریزی مطالعه جدید</h3>
+                <button onclick="closeTaskModal()" class="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3.5">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300">۱. نام درس (کتاب)</label>
+                        <button type="button" id="toggle-new-subject-btn" onclick="toggleInlineNewSubject()" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                            + درس جدید بنویس
+                        </button>
+                    </div>
+                    <select id="task-subject" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+
+                    <div id="inline-new-subject-box" class="hidden mt-2 p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 flex items-center gap-2">
+                        <input id="inline-new-subject-name" type="text" placeholder="نام درس دلخواه را بنویس (مثلاً: شیمی، هندسه...)" class="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-medium outline-none focus:ring-2 focus:ring-indigo-500">
+                        <input id="inline-new-subject-color" type="color" value="#8b5cf6" class="w-9 h-9 rounded-xl border-0 bg-transparent cursor-pointer">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">۲. چه درسی یا فصلی از کتاب؟</label>
+                    <input id="task-topic" type="text" placeholder="مثلاً: فصل ۳ - معادلات درجه دوم و حل تمرین" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+
+                <div>
+                    <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">۳. ساعت شروع و پایان مطالعه</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2">
+                            <span class="text-[10px] text-slate-400 block">ساعت شروع</span>
+                            <input id="task-start-time" type="time" onchange="autoCalculateDurationFromTimes()" class="w-full bg-transparent text-sm font-bold text-slate-800 dark:text-white mt-0.5 outline-none" dir="ltr">
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2">
+                            <span class="text-[10px] text-slate-400 block">ساعت پایان</span>
+                            <input id="task-end-time" type="time" onchange="autoCalculateDurationFromTimes()" class="w-full bg-transparent text-sm font-bold text-slate-800 dark:text-white mt-0.5 outline-none" dir="ltr">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300">۴. زمان مطالعه (دقیقه)</label>
+                        <span class="text-[10px] text-indigo-500">محاسبه خودکار از روی ساعت</span>
+                    </div>
+                    <input id="task-duration" type="number" min="1" value="45" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+            </div>
+
+            <button onclick="saveTask()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-indigo-500/25 transition">
+                ثبت در برنامه و تنظیم هشدار
+            </button>
+        </div>
+    </div>
+
+    <!-- مودال ۲: ثبت تست پس از مطالعه -->
+    <div id="post-study-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between">
+                <div>
+                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">پایان زمان مطالعه</span>
+                    <h3 id="post-study-title" class="text-base font-bold mt-1">گزارش تست‌زنی (اختیاری)</h3>
+                </div>
+                <button onclick="closePostStudyModal()" class="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                اگر در این بازه زمانی تست زدی تعدادش را وارد کن؛ اگر تست نداشتی مستقیم روی دکمه <b>«تست نداشتم»</b> بزن.
+            </p>
+
+            <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-2xl border border-slate-200/70 dark:border-slate-700/70 space-y-3">
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="text-[11px] text-slate-500 block mb-1 text-center">کل تست‌ها</label>
+                        <input id="post-test-total" type="number" min="0" placeholder="۰" oninput="calculatePostStudyPercentage()" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-2.5 text-sm font-bold text-center outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="text-[11px] text-emerald-600 block mb-1 text-center">صحیح</label>
+                        <input id="post-test-correct" type="number" min="0" placeholder="۰" oninput="calculatePostStudyPercentage()" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-2.5 text-sm font-bold text-center outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="text-[11px] text-rose-500 block mb-1 text-center">غلط</label>
+                        <input id="post-test-wrong" type="number" min="0" placeholder="۰" oninput="calculatePostStudyPercentage()" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-2.5 text-sm font-bold text-center outline-none focus:ring-2 focus:ring-rose-500">
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-xs pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
+                    <span class="text-slate-500">درصد محاسبه شده (با نمره منفی):</span>
+                    <span id="post-live-percent" class="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">۰٪</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <button onclick="submitPostStudyReport(false)" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 font-bold py-3.5 rounded-2xl text-xs transition">
+                    تست نداشتم (ثبت مطالعه)
+                </button>
+                <button onclick="submitPostStudyReport(true)" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-2xl text-xs shadow-lg shadow-emerald-500/25 transition">
+                    ثبت تست و تکمیل (+۲۰ امتیاز)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- مودال ۳: هشدار تمام‌صفحه -->
+    <div id="alarm-overlay" class="fixed inset-0 z-[60] hidden bg-indigo-950/90 backdrop-blur-lg flex items-center justify-center p-5 text-center text-white">
+        <div class="max-w-sm w-full bg-slate-900/90 border border-indigo-500/40 rounded-3xl p-6 space-y-5 shadow-2xl">
+            <div class="w-16 h-16 rounded-full bg-indigo-600/30 border border-indigo-400 flex items-center justify-center mx-auto animate-bounce">
+                <i data-lucide="alarm-clock" class="w-8 h-8 text-indigo-300"></i>
+            </div>
+            <div>
+                <span id="alarm-badge-type" class="text-xs font-bold px-3 py-1 rounded-full bg-indigo-600 text-white">یادآور برنامه درسی</span>
+                <h2 id="alarm-main-title" class="text-xl font-extrabold mt-3">زمان شروع مطالعه فرا رسید!</h2>
+                <p id="alarm-sub-details" class="text-sm text-slate-300 mt-2 leading-relaxed">درس ریاضی - فصل ۳</p>
+            </div>
+            <button id="alarm-dismiss-btn" onclick="dismissAlarm()" class="w-full bg-white text-slate-900 font-extrabold py-3.5 rounded-2xl shadow-lg hover:bg-slate-100 transition">
+                متوجه شدم
+            </button>
+        </div>
+    </div>
+
+    <!-- پیام Toast -->
+    <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl transition-all">
+        پیام سیستم
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'student_planner_pro_v2';
+
+        const defaultState = {
+            theme: 'light',
+            points: 30,
+            subjects: [
+                { id: 'sub-1', name: 'ریاضی', color: '#6366f1' },
+                { id: 'sub-2', name: 'ادبیات فارسی', color: '#10b981' },
+                { id: 'sub-3', name: 'علوم / فیزیک', color: '#f59e0b' },
+                { id: 'sub-4', name: 'زبان انگلیسی', color: '#ec4899' }
+            ],
+            tasksByDate: {}
+        };
+
+        function normalizeAppState(raw) {
+            const safe = raw && typeof raw === 'object' ? raw : {};
+            const subjects = Array.isArray(safe.subjects) ? safe.subjects.filter(x => x && typeof x.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(x.id) && typeof x.name === 'string').map(x => ({ id: x.id, name: x.name.slice(0, 80), color: /^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '#6366f1' })) : defaultState.subjects.map(x => ({...x}));
+            const tasksByDate = {};
+            if (safe.tasksByDate && typeof safe.tasksByDate === 'object' && !Array.isArray(safe.tasksByDate)) {
+                Object.entries(safe.tasksByDate).forEach(([date, list]) => {
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Array.isArray(list)) return;
+                    tasksByDate[date] = list.filter(t => t && typeof t === 'object' && typeof t.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(t.id)).map(t => ({
+                        id: t.id, subjectId: String(t.subjectId || ''), topic: String(t.topic || '').slice(0, 200),
+                        startTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(t.startTime || '') ? t.startTime : '',
+                        endTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(t.endTime || '') ? t.endTime : '',
+                        duration: Math.max(0, Math.min(1440, Number(t.duration) || 0)), completed: Boolean(t.completed),
+                        testTotal: Math.max(0, Math.min(100000, Math.floor(Number(t.testTotal) || 0))), testCorrect: Math.max(0, Math.min(100000, Math.floor(Number(t.testCorrect) || 0))),
+                        testWrong: Math.max(0, Math.min(100000, Math.floor(Number(t.testWrong) || 0))), testPercent: Math.max(-33, Math.min(100, Number(t.testPercent) || 0))
+                    }));
+                });
+            }
+            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate };
+        }
+        let appState;
+        try { appState = normalizeAppState(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')); }
+        catch (error) { console.warn('Stored data is invalid; defaults loaded.', error); appState = normalizeAppState(defaultState); }
+        function escapeHTML(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+        }
+        let selectedDateStr = getTodayDateStr();
+        let editingTaskId = null;
+        let editingTaskDate = null;
+        let activePostStudyTaskId = null;
+        let triggeredAlarms = new Set();
+
+        function persistData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                return true;
+            } catch (error) {
+                console.error('Unable to save study data:', error);
+                showToast('ذخیره‌سازی ناموفق بود؛ فضای حافظه گوشی را بررسی کن و از اطلاعات بکاپ بگیر.');
+                return false;
+            }
+        }
+
+        function registerServiceWorker() {
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('./sw.js').catch((err) => {
+                        console.log('SW registration info:', err);
+                    });
+                });
+            }
+        }
+
+        function getTodayDateStr() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function formatJalaliExact(dateObj) {
+            const weekday = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { weekday: 'long' }).format(dateObj);
+            const day = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric' }).format(dateObj);
+            const month = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long' }).format(dateObj);
+            const year = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric' }).format(dateObj);
+            return `${weekday}، ${day} ${month} ماه ${year}`;
+        }
+
+        function formatJalaliShort(dateObj) {
+            const weekday = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { weekday: 'long' }).format(dateObj);
+            const day = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric' }).format(dateObj);
+            const month = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { month: 'long' }).format(dateObj);
+            return `${weekday}، ${day} ${month} ماه`;
+        }
+
+        function formatGregorian(dateObj) {
+            return new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }).format(dateObj);
+        }
+
+        function getCurrentWeekDays() {
+            const today = new Date();
+            const dayOfWeek = today.getDay();
+            const diffToSaturday = (dayOfWeek + 1) % 7;
+            const saturday = new Date(today);
+            saturday.setDate(today.getDate() - diffToSaturday);
+
+            const weekDays = [];
+            const persianShortDays = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+            const persianFullDays = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه'];
+
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(saturday);
+                d.setDate(saturday.getDate() + i);
+                const isoStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const jalaliDayNum = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric' }).format(d);
+
+                weekDays.push({
+                    iso: isoStr,
+                    dateObj: d,
+                    shortName: persianShortDays[i],
+                    fullName: persianFullDays[i],
+                    jalaliDay: jalaliDayNum,
+                    isToday: isoStr === getTodayDateStr()
+                });
+            }
+            return weekDays;
+        }
+
+        let audioUnlocked = false;
+
+        async function enableAudioAndNotifications() {
+            try {
+                if (typeof Tone !== 'undefined') {
+                    await Tone.start();
+                }
+                audioUnlocked = true;
+                document.getElementById('alarm-dot').classList.replace('bg-rose-500', 'bg-emerald-500');
+
+                if ('Notification' in window && Notification.permission !== 'granted') {
+                    await Notification.requestPermission();
+                }
+                playChimeSound('start');
+                showToast('زنگ هشدار و اعلان‌های سیستم فعال شدند 🔔');
+            } catch (e) {
+                showToast('اعلان‌های درون‌برنامه‌ای فعال شدند');
+            }
+        }
+
+        function playChimeSound(type) {
+            try {
+                if (typeof Tone !== 'undefined') {
+                    if (Tone.context.state !== 'running') {
+                        Tone.context.resume();
+                    }
+                    const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    const now = Tone.now();
+                    if (type === 'start') {
+                        synth.triggerAttackRelease(["C5", "E5", "G5"], "8n", now);
+                        synth.triggerAttackRelease(["C6"], "4n", now + 0.3);
+                    } else {
+                        synth.triggerAttackRelease(["G5", "E5", "C5"], "8n", now);
+                        synth.triggerAttackRelease(["G4", "C5"], "2n", now + 0.35);
+                    }
+                    return;
+                }
+            } catch (err) {}
+
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(type === 'start' ? 660 : 520, ctx.currentTime);
+                osc.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.35);
+            } catch (e) {}
+        }
+
+        function testAlarmNow() {
+            enableAudioAndNotifications();
+            triggerStudyAlarm(
+                'start',
+                { id: 'test-' + Date.now(), startTime: getCurrentHHMM(), duration: 45, topic: 'تست صدای زنگ و اعلان' },
+                'برنامه درسی'
+            );
+        }
+
+        function getCurrentHHMM() {
+            const now = new Date();
+            return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        }
+
+        function checkScheduledAlarms() {
+            const todayStr = getTodayDateStr();
+            const currentHHMM = getCurrentHHMM();
+            const todayTasks = appState.tasksByDate[todayStr] || [];
+
+            todayTasks.forEach(task => {
+                const sub = appState.subjects.find(s => s.id === task.subjectId) || { name: 'درس' };
+
+                if (task.startTime && task.startTime === currentHHMM) {
+                    const keyStart = `${todayStr}_${task.id}_start_${currentHHMM}`;
+                    if (!triggeredAlarms.has(keyStart)) {
+                        triggeredAlarms.add(keyStart);
+                        triggerStudyAlarm('start', task, sub.name);
+                    }
+                }
+
+                if (task.endTime && task.endTime === currentHHMM) {
+                    const keyEnd = `${todayStr}_${task.id}_end_${currentHHMM}`;
+                    if (!triggeredAlarms.has(keyEnd)) {
+                        triggeredAlarms.add(keyEnd);
+                        triggerStudyAlarm('end', task, sub.name);
+                    }
+                }
+            });
+        }
+
+        let alarmWatcherInterval = null;
+        let alarmVisibilityListenerAdded = false;
+        function startAlarmWatcher() {
+            checkScheduledAlarms();
+            if (!alarmWatcherInterval) alarmWatcherInterval = setInterval(checkScheduledAlarms, 5000);
+            if (!alarmVisibilityListenerAdded) {
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') checkScheduledAlarms();
+                });
+                alarmVisibilityListenerAdded = true;
+            }
+        }
+
+        let pendingPostStudyAfterAlarm = null;
+
+        function triggerStudyAlarm(type, task, subjectName) {
+            playChimeSound(type);
+            if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
+
+            const badge = document.getElementById('alarm-badge-type');
+            const titleEl = document.getElementById('alarm-main-title');
+            const detailsEl = document.getElementById('alarm-sub-details');
+            const btn = document.getElementById('alarm-dismiss-btn');
+
+            let notifTitle = '';
+            let notifBody = '';
+
+            if (type === 'start') {
+                badge.textContent = `ساعت شروع: ${toPersianNum(task.startTime || getCurrentHHMM())}`;
+                badge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-indigo-600 text-white';
+                notifTitle = 'زمان شروع مطالعه فرا رسید!';
+                notifBody = `درس «${subjectName}» — ${task.topic} (${toPersianNum(task.duration)} دقیقه)`;
+                btn.textContent = 'شروع می‌کنم! 💪';
+                pendingPostStudyAfterAlarm = null;
+            } else {
+                badge.textContent = `ساعت پایان: ${toPersianNum(task.endTime || getCurrentHHMM())}`;
+                badge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-600 text-white';
+                notifTitle = 'زمان مطالعه به پایان رسید!';
+                notifBody = `خسته نباشی! مطالعه درس «${subjectName}» (${task.topic}) تمام شد.`;
+                btn.textContent = 'ثبت نتیجه و گزارش تست 📝';
+                pendingPostStudyAfterAlarm = task.id;
+            }
+
+            titleEl.textContent = notifTitle;
+            detailsEl.textContent = notifBody;
+
+            document.getElementById('alarm-overlay').classList.remove('hidden');
+            sendSystemNotification(notifTitle, notifBody, `${task.id}_${type}`);
+        }
+
+        async function sendSystemNotification(title, body, tag) {
+            try {
+                if ('Notification' in window) {
+                    if (Notification.permission === 'default') {
+                        await Notification.requestPermission();
+                    }
+                    if (Notification.permission === 'granted') {
+                        const reg = await navigator.serviceWorker?.getRegistration();
+                        if (reg && reg.active) {
+                            reg.active.postMessage({
+                                type: 'SHOW_STUDY_NOTIFICATION',
+                                title,
+                                body,
+                                tag
+                            });
+                        } else if (reg && reg.showNotification) {
+                            await reg.showNotification(title, { body, tag });
+                        } else {
+                            new Notification(title, { body, tag });
+                        }
+                    }
+                }
+            } catch (e) {
+                console.log('System notification fallback:', e);
+            }
+        }
+
+        function dismissAlarm() {
+            document.getElementById('alarm-overlay').classList.add('hidden');
+            if (pendingPostStudyAfterAlarm) {
+                const taskIdToOpen = pendingPostStudyAfterAlarm;
+                pendingPostStudyAfterAlarm = null;
+                openPostStudyModal(taskIdToOpen);
+            }
+        }
+
+        function initApp() {
+            applyTheme();
+            updateHeaderDates();
+            renderWeekStrip();
+            renderTasksForSelectedDate();
+            populateSubjectDropdowns();
+            renderSubjectsTags();
+            updateGamificationUI();
+            setRandomQuote();
+            startAlarmWatcher();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function updateHeaderDates() {
+            const now = new Date();
+            document.getElementById('header-jalali-date').textContent = formatJalaliExact(now);
+            document.getElementById('header-gregorian-date').textContent = formatGregorian(now);
+        }
+
+        function setRandomQuote() {
+            const quotes = [
+                "موفقیت مجموعه‌ای از تلاش‌های کوچک است که هر روز تکرار می‌شوند.",
+                "لازم نیست عالی باشی تا شروع کنی، اما باید شروع کنی تا عالی شوی!",
+                "امروز همان فردایی است که دیروز منتظرش بودی. پرقدرت ادامه بده!",
+                "نظم و استمرار، کلید رسیدن به بزرگ‌ترین هدف‌های درسی است.",
+                "هر یک ساعت مطالعه امروز، یک قدم بزرگ به سمت رویاهایت است."
+            ];
+            const idx = new Date().getDate() % quotes.length;
+            document.getElementById('daily-quote').textContent = quotes[idx];
+        }
+
+        function renderWeekStrip() {
+            const container = document.getElementById('week-days-container');
+            const days = getCurrentWeekDays();
+            container.innerHTML = '';
+
+            days.forEach(day => {
+                const isSelected = day.iso === selectedDateStr;
+                const tasks = appState.tasksByDate[day.iso] || [];
+                const hasTasks = tasks.length > 0;
+
+                const btn = document.createElement('button');
+                btn.onclick = () => {
+                    selectedDateStr = day.iso;
+                    renderWeekStrip();
+                    renderTasksForSelectedDate();
+                };
+
+                btn.className = `flex flex-col items-center py-2 px-1 rounded-2xl transition-all ${
+                    isSelected
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30 scale-105'
+                    : day.isToday
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`;
+
+                btn.innerHTML = `
+                    <span class="text-[11px] opacity-80">${day.shortName}</span>
+                    <span class="text-sm font-bold mt-0.5">${day.jalaliDay}</span>
+                    <span class="w-1.5 h-1.5 rounded-full mt-1 ${hasTasks ? (isSelected ? 'bg-white' : 'bg-indigo-500') : 'bg-transparent'}"></span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function selectToday() {
+            selectedDateStr = getTodayDateStr();
+            renderWeekStrip();
+            renderTasksForSelectedDate();
+        }
+
+        function renderTasksForSelectedDate() {
+            const listContainer = document.getElementById('tasks-list');
+            const tasks = appState.tasksByDate[selectedDateStr] || [];
+
+            const selDateObj = new Date(selectedDateStr + 'T12:00:00');
+            const dayTitle = selectedDateStr === getTodayDateStr()
+                ? 'برنامه‌های امروز'
+                : `برنامه ${formatJalaliShort(selDateObj)}`;
+            document.getElementById('selected-day-title').textContent = dayTitle;
+
+            let totalMinutes = 0;
+            let totalTests = 0;
+            let percentSum = 0;
+            let percentCount = 0;
+            let completedCount = 0;
+
+            tasks.forEach(t => {
+                if (t.completed) {
+                    totalMinutes += Number(t.duration || 0);
+                    completedCount++;
+                }
+                if (t.testTotal > 0) {
+                    totalTests += Number(t.testTotal);
+                    percentSum += Number(t.testPercent || 0);
+                    percentCount++;
+                }
+            });
+
+            const avgAccuracy = percentCount > 0 ? Math.round(percentSum / percentCount) : 0;
+            const progressPercent = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+
+            document.getElementById('stat-day-minutes').textContent = `${toPersianNum(totalMinutes)} دقیقه`;
+            document.getElementById('stat-day-tests').textContent = `${toPersianNum(totalTests)} تست`;
+            document.getElementById('stat-day-accuracy').textContent = `${toPersianNum(avgAccuracy)}٪`;
+
+            if (selectedDateStr === getTodayDateStr()) {
+                document.getElementById('daily-progress-percent').textContent = `${toPersianNum(progressPercent)}٪`;
+            }
+
+            if (tasks.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="bg-white dark:bg-surface-cardDark rounded-3xl p-8 text-center border border-dashed border-slate-200 dark:border-slate-700">
+                        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">هنوز برنامه‌ای برای این روز ثبت نشده است.</p>
+                        <button onclick="openAddTaskModal()" class="mt-3 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">+ اولین برنامه درسی را اضافه کن</button>
+                    </div>
+                `;
+                return;
+            }
+
+            listContainer.innerHTML = '';
+            tasks.forEach(task => {
+                const sub = appState.subjects.find(s => s.id === task.subjectId) || { name: 'عمومی', color: '#6366f1' };
+                const card = document.createElement('div');
+                card.className = `bg-white dark:bg-surface-cardDark p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                    task.completed ? 'border-emerald-200/80 dark:border-emerald-900/50 opacity-85' : 'border-slate-100 dark:border-slate-800 shadow-sm'
+                }`;
+
+                const timeRangeBadge = (task.startTime && task.endTime)
+                    ? `<span class="text-[11px] bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 px-2 py-0.5 rounded-lg font-medium flex items-center gap-1">
+                         <i data-lucide="bell" class="w-3 h-3"></i> ${toPersianNum(task.startTime)} تا ${toPersianNum(task.endTime)}
+                       </span>`
+                    : '';
+
+                card.innerHTML = `
+                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                        <button onclick="handleTaskCheckClick('${escapeHTML(task.id)}')" class="w-6 h-6 rounded-xl border-2 flex items-center justify-center shrink-0 transition ${
+                            task.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500'
+                        }" title="تکمیل مطالعه و ثبت تست">
+                            ${task.completed ? '<i data-lucide="check" class="w-4 h-4"></i>' : ''}
+                        </button>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded-lg text-white" style="background-color: ${escapeHTML(sub.color)}">${escapeHTML(sub.name)}</span>
+                                ${timeRangeBadge}
+                                <span class="text-[11px] text-slate-400 flex items-center gap-0.5">
+                                    <i data-lucide="clock" class="w-3 h-3"></i> ${toPersianNum(task.duration)} دقیقه
+                                </span>
+                            </div>
+                            <p class="text-sm font-semibold mt-1.5 truncate ${task.completed ? 'line-through text-slate-400' : ''}">${escapeHTML(task.topic)}</p>
+                            ${task.testTotal > 0 ? `
+                                <div class="flex items-center gap-2 mt-1 text-[11px]">
+                                    <span class="text-slate-500">تست: <b>${toPersianNum(task.testTotal)}</b></span>
+                                    <span class="text-emerald-600">صحیح: <b>${toPersianNum(task.testCorrect)}</b></span>
+                                    <span class="text-indigo-600 font-bold">درصد: ${toPersianNum(task.testPercent)}٪</span>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button onclick="editTask('${escapeHTML(task.id)}')" class="p-2 text-slate-400 hover:text-indigo-500 rounded-xl" title="ویرایش">
+                            <i data-lucide="edit-3" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="deleteTask('${escapeHTML(task.id)}')" class="p-2 text-slate-400 hover:text-rose-500 rounded-xl" title="حذف">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+                listContainer.appendChild(card);
+            });
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function toggleInlineNewSubject() {
+            const box = document.getElementById('inline-new-subject-box');
+            const btn = document.getElementById('toggle-new-subject-btn');
+            const isHidden = box.classList.contains('hidden');
+            if (isHidden) {
+                box.classList.remove('hidden');
+                btn.textContent = 'انصراف از درس جدید';
+                document.getElementById('inline-new-subject-name').focus();
+            } else {
+                box.classList.add('hidden');
+                btn.textContent = '+ درس جدید بنویس';
+            }
+        }
+
+        function openAddTaskModal() {
+            editingTaskId = null;
+            editingTaskDate = null;
+            document.getElementById('modal-title').textContent = 'برنامه‌ریزی مطالعه جدید';
+            document.getElementById('task-topic').value = '';
+            document.getElementById('inline-new-subject-box').classList.add('hidden');
+            document.getElementById('toggle-new-subject-btn').textContent = '+ درس جدید بنویس';
+            document.getElementById('inline-new-subject-name').value = '';
+
+            const now = new Date();
+            const startH = String(now.getHours()).padStart(2, '0');
+            const startM = String(now.getMinutes()).padStart(2, '0');
+            const endObj = new Date(now.getTime() + 45 * 60000);
+            const endH = String(endObj.getHours()).padStart(2, '0');
+            const endM = String(endObj.getMinutes()).padStart(2, '0');
+
+            document.getElementById('task-start-time').value = `${startH}:${startM}`;
+            document.getElementById('task-end-time').value = `${endH}:${endM}`;
+            document.getElementById('task-duration').value = 45;
+
+            document.getElementById('task-modal').classList.remove('hidden');
+        }
+
+        function closeTaskModal() {
+            document.getElementById('task-modal').classList.add('hidden');
+        }
+
+        function autoCalculateDurationFromTimes() {
+            const startVal = document.getElementById('task-start-time').value;
+            const endVal = document.getElementById('task-end-time').value;
+            if (!startVal || !endVal) return;
+
+            const [sh, sm] = startVal.split(':').map(Number);
+            const [eh, em] = endVal.split(':').map(Number);
+            let diffMins = (eh * 60 + em) - (sh * 60 + sm);
+            if (diffMins < 0) diffMins += 24 * 60;
+            if (diffMins > 0) {
+                document.getElementById('task-duration').value = diffMins;
+            }
+        }
+
+        // برنامه‌ریز هوشمند محلی: بدون ارسال اطلاعات به سرور، بر اساس عملکرد و سابقه خود کاربر.
+        function generateSmartPlan() {
+            if (!appState.subjects.length) { showToast('ابتدا دست‌کم یک درس اضافه کن.'); return; }
+            const raw = prompt('چند دقیقه برای مطالعه در این روز وقت داری؟ (مثلاً ۱۸۰)', '120');
+            if (raw === null) return;
+            const available = Number(raw);
+            if (!Number.isInteger(available) || available < 30 || available > 720) {
+                showToast('زمان باید عددی بین ۳۰ تا ۷۲۰ دقیقه باشد.'); return;
+            }
+            const stats = Object.fromEntries(appState.subjects.map(sub => [sub.id, {minutes:0, tests:0, weightedPercent:0, pending:0}]));
+            Object.entries(appState.tasksByDate).forEach(([date, tasks]) => {
+                (tasks || []).forEach(task => {
+                    const st = stats[task.subjectId]; if (!st) return;
+                    if (task.completed) st.minutes += Number(task.duration || 0);
+                    else if (date === selectedDateStr) st.pending++;
+                    if (Number(task.testTotal) > 0) {
+                        st.tests += Number(task.testTotal);
+                        st.weightedPercent += Number(task.testPercent || 0) * Number(task.testTotal);
+                    }
+                });
+            });
+            const ranked = [...appState.subjects].sort((a,b) => {
+                const A=stats[a.id], B=stats[b.id];
+                const score = x => (x.tests ? 100 - x.weightedPercent / x.tests : 55) + Math.max(0, 180 - x.minutes) / 12 + x.pending * 5;
+                return score(B)-score(A);
+            });
+            const existing = appState.tasksByDate[selectedDateStr] || [];
+            let cursor;
+            if (selectedDateStr === getTodayDateStr()) {
+                const now = new Date(); cursor = Math.ceil((now.getHours()*60+now.getMinutes())/15)*15;
+                existing.forEach(t => { if (t.endTime) { const [h,m]=t.endTime.split(':').map(Number); const end=h*60+m; if (end>=cursor) cursor=Math.max(cursor,end+10); } });
+            } else cursor = 8*60;
+            const fmt = n => `${String(Math.floor(n/60)%24).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
+            let remaining=available, index=0;
+            while (remaining>0 && index<Math.ceil(available/15)) {
+                const sub=ranked[index%ranked.length];
+                const duration=Math.min(45,remaining);
+                if (duration<15) break;
+                const start=cursor, end=cursor+duration;
+                existing.push({id:`smart-${Date.now()}-${index}`,subjectId:sub.id,topic:`مرور هوشمند و تمرین — ${sub.name}`,startTime:fmt(start),endTime:fmt(end),duration,completed:false,testTotal:0,testCorrect:0,testWrong:0,testPercent:0});
+                cursor=end+10; remaining-=duration; index++;
+            }
+            if (!index) { showToast('زمان باقی‌مانده برای ساخت یک بازه حداقل ۱۵ دقیقه‌ای کافی نیست.'); return; }
+            appState.tasksByDate[selectedDateStr]=existing;
+            persistData(); renderWeekStrip(); renderTasksForSelectedDate();
+            showToast(`${toPersianNum(index)} بازه پیشنهادی بر اساس عملکرد دروس ساخته شد. زمان استراحت ۱۰ دقیقه‌ای بین بازه‌ها در نظر گرفته شده است.`);
+        }
+
+        function saveTask() {
+            let subjectId = document.getElementById('task-subject').value;
+            const inlineBox = document.getElementById('inline-new-subject-box');
+            const inlineName = document.getElementById('inline-new-subject-name').value.trim();
+
+            const topic = document.getElementById('task-topic').value.trim();
+            const startTime = document.getElementById('task-start-time').value;
+            const endTime = document.getElementById('task-end-time').value;
+            const duration = Number(document.getElementById('task-duration').value) || 0;
+            if (!topic) { showToast('لطفاً نام درس یا فصل کتاب را وارد کن!'); return; }
+            if (!Number.isInteger(duration) || duration < 1 || duration > 1440) { showToast('مدت مطالعه باید بین ۱ تا ۱۴۴۰ دقیقه باشد.'); return; }
+
+            if (!inlineBox.classList.contains('hidden') && inlineName) {
+                if (inlineName.length > 80) { showToast('نام درس حداکثر ۸۰ نویسه باشد.'); return; }
+                const inlineColor = document.getElementById('inline-new-subject-color').value || '#8b5cf6';
+                const newSubId = 'sub-' + Date.now();
+                appState.subjects.push({ id: newSubId, name: inlineName, color: inlineColor });
+                subjectId = newSubId;
+                populateSubjectDropdowns();
+                renderSubjectsTags();
+            }
+            if (!appState.subjects.some(subject => subject.id === subjectId)) { showToast('لطفاً یک درس معتبر انتخاب کن.'); return; }
+
+            if (!appState.tasksByDate[selectedDateStr]) {
+                appState.tasksByDate[selectedDateStr] = [];
+            }
+
+            if (editingTaskId) {
+                const sourceDate = editingTaskDate || selectedDateStr;
+                const sourceTasks = appState.tasksByDate[sourceDate] || [];
+                const idx = sourceTasks.findIndex(t => t.id === editingTaskId);
+                if (idx > -1) {
+                    sourceTasks[idx] = { ...sourceTasks[idx], subjectId, topic, startTime, endTime, duration };
+                    if (sourceDate !== selectedDateStr) {
+                        if (!appState.tasksByDate[selectedDateStr]) appState.tasksByDate[selectedDateStr] = [];
+                        appState.tasksByDate[selectedDateStr].push(sourceTasks.splice(idx, 1)[0]);
+                    }
+                } else {
+                    showToast('برنامه موردنظر پیدا نشد؛ دوباره فهرست را بررسی کن.');
+                    return;
+                }
+                editingTaskDate = null;
+                showToast('برنامه درسی ویرایش شد');
+            } else {
+                appState.tasksByDate[selectedDateStr].push({
+                    id: 'task-' + Date.now(),
+                    subjectId,
+                    topic,
+                    startTime,
+                    endTime,
+                    duration,
+                    completed: false,
+                    testTotal: 0,
+                    testCorrect: 0,
+                    testWrong: 0,
+                    testPercent: 0
+                });
+                showToast(`برنامه ثبت شد! زنگ هشدار برای ${toPersianNum(startTime)} و ${toPersianNum(endTime)} تنظیم شد ⏰`);
+            }
+
+            if (!audioUnlocked) enableAudioAndNotifications();
+
+            persistData();
+            closeTaskModal();
+            renderWeekStrip();
+            renderTasksForSelectedDate();
+            checkScheduledAlarms();
+        }
+
+        function handleTaskCheckClick(taskId) {
+            const tasks = appState.tasksByDate[selectedDateStr] || [];
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+
+            if (!task.completed) {
+                openPostStudyModal(taskId);
+            } else {
+                task.completed = false;
+                addPoints(-20);
+                persistData();
+                renderTasksForSelectedDate();
+                showToast('وضعیت به انجام‌نشده تغییر کرد');
+            }
+        }
+
+        function openPostStudyModal(taskId) {
+            const tasks = appState.tasksByDate[selectedDateStr] || [];
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+
+            activePostStudyTaskId = taskId;
+            const sub = appState.subjects.find(s => s.id === task.subjectId) || { name: '' };
+            document.getElementById('post-study-title').textContent = `پایان مطالعه ${sub.name}: ${task.topic}`;
+
+            document.getElementById('post-test-total').value = task.testTotal || '';
+            document.getElementById('post-test-correct').value = task.testCorrect || '';
+            document.getElementById('post-test-wrong').value = task.testWrong || '';
+            calculatePostStudyPercentage();
+
+            document.getElementById('post-study-modal').classList.remove('hidden');
+        }
+
+        function closePostStudyModal() {
+            document.getElementById('post-study-modal').classList.add('hidden');
+            activePostStudyTaskId = null;
+        }
+
+        function calculatePostStudyPercentage() {
+            const total = Number(document.getElementById('post-test-total').value) || 0;
+            const correct = Number(document.getElementById('post-test-correct').value) || 0;
+            const wrong = Number(document.getElementById('post-test-wrong').value) || 0;
+
+            if (total <= 0) {
+                document.getElementById('post-live-percent').textContent = '۰٪';
+                return 0;
+            }
+            const rawPercent = (((correct * 3) - wrong) / (total * 3)) * 100;
+            const rounded = Math.max(-33, Math.min(100, Math.round(rawPercent)));
+            document.getElementById('post-live-percent').textContent = `${toPersianNum(rounded)}٪`;
+            return rounded;
+        }
+
+        function submitPostStudyReport(withTests) {
+            if (!activePostStudyTaskId) return;
+            const tasks = appState.tasksByDate[selectedDateStr] || [];
+            const task = tasks.find(t => t.id === activePostStudyTaskId);
+            if (!task) return;
+
+            if (withTests) {
+                const total = Number(document.getElementById('post-test-total').value);
+                const correct = Number(document.getElementById('post-test-correct').value);
+                const wrong = Number(document.getElementById('post-test-wrong').value);
+                if (![total, correct, wrong].every(Number.isInteger) || total < 0 || correct < 0 || wrong < 0 || correct + wrong > total) {
+                    showToast('تعداد تست‌ها نامعتبر است؛ صحیح و غلط نباید از کل تست بیشتر شود.');
+                    return;
+                }
+                task.testTotal = total;
+                task.testCorrect = correct;
+                task.testWrong = wrong;
+                task.testPercent = calculatePostStudyPercentage();
+            } else {
+                task.testTotal = 0;
+                task.testCorrect = 0;
+                task.testWrong = 0;
+                task.testPercent = 0;
+            }
+
+            if (!task.completed) {
+                task.completed = true;
+                addPoints(20);
+            }
+
+            persistData();
+            closePostStudyModal();
+            renderTasksForSelectedDate();
+            showToast('آفرین! مطالعه و گزارش ثبت شد (+۲۰ امتیاز) 🎉');
+        }
+
+        function editTask(taskId) {
+            const tasks = appState.tasksByDate[selectedDateStr] || [];
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+
+            editingTaskId = taskId;
+            editingTaskDate = selectedDateStr;
+            document.getElementById('modal-title').textContent = 'ویرایش برنامه درسی';
+            document.getElementById('task-subject').value = task.subjectId;
+            document.getElementById('task-topic').value = task.topic;
+            document.getElementById('task-start-time').value = task.startTime || '';
+            document.getElementById('task-end-time').value = task.endTime || '';
+            document.getElementById('task-duration').value = task.duration;
+            document.getElementById('task-modal').classList.remove('hidden');
+        }
+
+        function deleteTask(taskId) {
+            appState.tasksByDate[selectedDateStr] = (appState.tasksByDate[selectedDateStr] || []).filter(t => t.id !== taskId);
+            persistData();
+            renderWeekStrip();
+            renderTasksForSelectedDate();
+            showToast('برنامه حذف شد');
+        }
+
+        let timerMode = 'pomodoro';
+        let timerInterval = null;
+        let isTimerRunning = false;
+        const POMODORO_SECONDS = 25 * 60;
+        let remainingSeconds = POMODORO_SECONDS;
+        let elapsedSeconds = 0;
+        let timerRunStartedAt = null;
+        let timerElapsedBeforeRun = 0;
+        let timerSessionDate = null;
+
+        function setTimerMode(mode) {
+            if (isTimerRunning) toggleTimer();
+            timerMode = mode;
+            const btnPomo = document.getElementById('mode-pomodoro');
+            const btnStop = document.getElementById('mode-stopwatch');
+
+            if (mode === 'pomodoro') {
+                btnPomo.className = 'px-4 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition';
+                btnStop.className = 'px-4 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 transition';
+            } else {
+                btnStop.className = 'px-4 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition';
+                btnPomo.className = 'px-4 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 transition';
+            }
+            resetTimer();
+        }
+
+        function toggleTimer() {
+            const btnLabel = document.getElementById('timer-btn-label');
+            const playIcon = document.getElementById('timer-play-icon');
+            const statusText = document.getElementById('timer-status-text');
+
+            if (isTimerRunning) {
+                updateTimerFromClock();
+                clearInterval(timerInterval);
+                isTimerRunning = false;
+                timerRunStartedAt = null;
+                btnLabel.textContent = 'ادامه';
+                playIcon.setAttribute('data-lucide', 'play');
+                statusText.textContent = 'متوقف شده';
+            } else {
+                isTimerRunning = true;
+                if (!timerSessionDate) timerSessionDate = getTodayDateStr();
+                timerElapsedBeforeRun = elapsedSeconds;
+                timerRunStartedAt = Date.now();
+                btnLabel.textContent = 'توقف';
+                playIcon.setAttribute('data-lucide', 'pause');
+                statusText.textContent = 'در حال تمرکز عمیق...';
+
+                timerInterval = setInterval(() => {
+                    updateTimerFromClock();
+                    if (timerMode === 'pomodoro' && remainingSeconds <= 0) {
+                        clearInterval(timerInterval);
+                        isTimerRunning = false;
+                        timerRunStartedAt = null;
+                        playChimeSound('end');
+                        showToast('زمان پومودورو تمام شد! عالی بودی 🎉');
+                        saveTimerSession();
+                    }
+                }, 500);
+            }
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function updateTimerFromClock() {
+            if (!isTimerRunning || !timerRunStartedAt) return;
+            const currentRunSeconds = Math.max(0, Math.floor((Date.now() - timerRunStartedAt) / 1000));
+            elapsedSeconds = timerElapsedBeforeRun + currentRunSeconds;
+            if (timerMode === 'pomodoro') remainingSeconds = Math.max(0, POMODORO_SECONDS - elapsedSeconds);
+            updateTimerDisplay();
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            timerRunStartedAt = null;
+            timerSessionDate = null;
+            isTimerRunning = false;
+            remainingSeconds = POMODORO_SECONDS;
+            elapsedSeconds = 0;
+            document.getElementById('timer-btn-label').textContent = 'شروع';
+            document.getElementById('timer-play-icon').setAttribute('data-lucide', 'play');
+            document.getElementById('timer-status-text').textContent = 'آماده شروع تمرکز';
+            updateTimerDisplay();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function updateTimerDisplay() {
+            const secsToShow = timerMode === 'pomodoro' ? remainingSeconds : elapsedSeconds;
+            const mins = Math.floor(secsToShow / 60);
+            const secs = secsToShow % 60;
+            document.getElementById('timer-display').textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            const circle = document.getElementById('timer-progress-ring');
+            const circumference = 326.72;
+            let progress = 0;
+            if (timerMode === 'pomodoro') {
+                progress = (POMODORO_SECONDS - remainingSeconds) / POMODORO_SECONDS;
+            } else {
+                progress = (elapsedSeconds % 3600) / 3600;
+            }
+            circle.style.strokeDashoffset = circumference - (progress * circumference);
+        }
+
+        function saveTimerSession() {
+            if (isTimerRunning) updateTimerFromClock();
+            const studiedMinutes = Math.max(1, Math.round(elapsedSeconds / 60));
+            if (elapsedSeconds < 30) {
+                showToast('حداقل ۳۰ ثانیه مطالعه کن تا ثبت شود!');
+                return;
+            }
+
+            const sessionDate = timerSessionDate || getTodayDateStr();
+            const subjectId = document.getElementById('timer-subject-select').value;
+            if (!appState.tasksByDate[sessionDate]) appState.tasksByDate[sessionDate] = [];
+
+            appState.tasksByDate[sessionDate].push({
+                id: 'timer-' + Date.now(),
+                subjectId,
+                topic: `مطالعه با تایمر (${timerMode === 'pomodoro' ? 'پومودورو' : 'کرنومتر'})`,
+                duration: studiedMinutes,
+                completed: true,
+                testTotal: 0,
+                testCorrect: 0,
+                testWrong: 0,
+                testPercent: 0
+            });
+
+            const earnedPoints = Math.max(10, studiedMinutes);
+            addPoints(earnedPoints);
+            persistData();
+            resetTimer();
+            showToast(`${toPersianNum(studiedMinutes)} دقیقه مطالعه ثبت شد (+${toPersianNum(earnedPoints)} امتیاز) 🏆`);
+        }
+
+        let weeklyChartInstance = null;
+        let subjectChartInstance = null;
+
+        function renderAnalyticsCharts() {
+            if (typeof Chart === 'undefined') return;
+            const weekDays = getCurrentWeekDays();
+            const labels = weekDays.map(d => d.fullName);
+            const dailyMinutesData = weekDays.map(d => {
+                const tasks = appState.tasksByDate[d.iso] || [];
+                return tasks.filter(t => t.completed).reduce((sum, t) => sum + Number(t.duration || 0), 0);
+            });
+
+            const totalWeekMins = dailyMinutesData.reduce((a, b) => a + b, 0);
+            const totalHours = (totalWeekMins / 60).toFixed(1);
+            document.getElementById('weekly-total-hours').textContent = `مجموع هفته: ${toPersianNum(totalHours)} ساعت`;
+
+            const isDark = appState.theme === 'dark';
+            const textColor = isDark ? '#cbd5e1' : '#475569';
+
+            const ctxWeekly = document.getElementById('weeklyStudyChart').getContext('2d');
+            if (weeklyChartInstance) weeklyChartInstance.destroy();
+            weeklyChartInstance = new Chart(ctxWeekly, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'دقیقه مطالعه',
+                        data: dailyMinutesData,
+                        backgroundColor: '#6366f1',
+                        borderRadius: 10,
+                        barThickness: 18
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { color: textColor, font: { family: 'Vazirmatn' } }, grid: { color: isDark ? '#1e293b' : '#f1f5f9' } },
+                        x: { ticks: { color: textColor, font: { family: 'Vazirmatn', size: 11 } }, grid: { display: false } }
+                    }
+                }
+            });
+
+            const subjectStats = {};
+            appState.subjects.forEach(s => {
+                subjectStats[s.id] = { ...s, minutes: 0, tests: 0, percentSum: 0, percentCount: 0 };
+            });
+
+            weekDays.forEach(d => {
+                (appState.tasksByDate[d.iso] || []).forEach(t => {
+                    if (subjectStats[t.subjectId]) {
+                        if (t.completed) subjectStats[t.subjectId].minutes += Number(t.duration || 0);
+                        if (t.testTotal > 0) {
+                            subjectStats[t.subjectId].tests += Number(t.testTotal);
+                            subjectStats[t.subjectId].percentSum += Number(t.testPercent || 0);
+                            subjectStats[t.subjectId].percentCount++;
+                        }
+                    }
+                });
+            });
+
+            const statsArray = Object.values(subjectStats);
+            const pieLabels = statsArray.map(s => s.name);
+            const pieData = statsArray.map(s => s.minutes);
+            const pieColors = statsArray.map(s => s.color);
+
+            const ctxPie = document.getElementById('subjectPieChart').getContext('2d');
+            if (subjectChartInstance) subjectChartInstance.destroy();
+            subjectChartInstance = new Chart(ctxPie, {
+                type: 'doughnut',
+                data: {
+                    labels: pieLabels,
+                    datasets: [{
+                        data: pieData.some(v => v > 0) ? pieData : [1],
+                        backgroundColor: pieData.some(v => v > 0) ? pieColors : ['#cbd5e1'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '68%',
+                    plugins: {
+                        legend: { position: 'right', labels: { color: textColor, font: { family: 'Vazirmatn', size: 11 } } }
+                    }
+                }
+            });
+
+            const analyticsList = document.getElementById('subject-analytics-list');
+            analyticsList.innerHTML = '';
+            statsArray.forEach(s => {
+                const avgTest = s.percentCount > 0 ? Math.round(s.percentSum / s.percentCount) : 0;
+                analyticsList.innerHTML += `
+                    <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 p-3 rounded-2xl">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full" style="background-color: ${escapeHTML(s.color)}"></span>
+                            <span class="text-xs font-bold">${escapeHTML(s.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-3 text-[11px]">
+                            <span class="text-slate-500">مطالعه: <b>${toPersianNum(s.minutes)} د</b></span>
+                            <span class="text-slate-500">تست: <b>${toPersianNum(s.tests)}</b></span>
+                            <span class="text-indigo-600 dark:text-indigo-400 font-bold">میانگین: ${toPersianNum(avgTest)}٪</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function addPoints(pts) {
+            appState.points = Math.max(0, (appState.points || 0) + pts);
+            updateGamificationUI();
+        }
+
+        function updateGamificationUI() {
+            const pts = appState.points || 0;
+            const level = Math.floor(pts / 100) + 1;
+            const progressInLevel = pts % 100;
+
+            document.getElementById('header-points').textContent = toPersianNum(pts);
+            document.getElementById('user-level-badge').textContent = `سطح ${toPersianNum(level)}`;
+            document.getElementById('next-level-text').textContent = `تا سطح بعدی: ${toPersianNum(100 - progressInLevel)} امتیاز`;
+            document.getElementById('level-progress-bar').style.width = `${progressInLevel}%`;
+
+            const badges = [
+                { name: 'شروع پرقدرت', desc: 'کسب ۵۰ امتیاز', unlocked: pts >= 50, icon: '🚀' },
+                { name: 'تست‌زن حرفه‌ای', desc: 'کسب ۱۵۰ امتیاز', unlocked: pts >= 150, icon: '🎯' },
+                { name: 'قهرمان استمرار', desc: 'کسب ۳۰۰ امتیاز', unlocked: pts >= 300, icon: '👑' }
+            ];
+
+            const grid = document.getElementById('badges-grid');
+            grid.innerHTML = badges.map(b => `
+                <div class="p-3 rounded-2xl text-center border ${
+                    b.unlocked
+                    ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
+                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800 opacity-50 grayscale'
+                }">
+                    <span class="text-2xl block mb-1">${b.icon}</span>
+                    <span class="text-xs font-bold block">${b.name}</span>
+                    <span class="text-[10px] text-slate-400 block mt-0.5">${b.desc}</span>
+                </div>
+            `).join('');
+        }
+
+        function populateSubjectDropdowns() {
+            const optionsHTML = appState.subjects.map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join('');
+            document.getElementById('task-subject').innerHTML = optionsHTML;
+            document.getElementById('timer-subject-select').innerHTML = optionsHTML;
+        }
+
+        function renderSubjectsTags() {
+            const container = document.getElementById('subjects-tags-list');
+            container.innerHTML = appState.subjects.map(s => `
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-xl text-white shadow-sm" style="background-color: ${escapeHTML(s.color)}">
+                    ${escapeHTML(s.name)}
+                    ${appState.subjects.length > 1 ? `<button onclick="removeSubject('${escapeHTML(s.id)}')" class="hover:opacity-75 font-bold mr-1">×</button>` : ''}
+                </span>
+            `).join('');
+        }
+
+        function addCustomSubject() {
+            const input = document.getElementById('new-subject-input');
+            const color = document.getElementById('new-subject-color').value;
+            const name = input.value.trim();
+            if (!name) return;
+
+            appState.subjects.push({ id: 'sub-' + Date.now(), name, color });
+            input.value = '';
+            persistData();
+            populateSubjectDropdowns();
+            renderSubjectsTags();
+            showToast(`درس «${name}» اضافه شد`);
+        }
+
+        function removeSubject(id) {
+            appState.subjects = appState.subjects.filter(s => s.id !== id);
+            // Preserve history while detaching deleted subject references.
+            Object.values(appState.tasksByDate).forEach(list => list.forEach(task => { if (task.subjectId === id) task.subjectId = ''; }));
+            persistData();
+            populateSubjectDropdowns();
+            renderSubjectsTags();
+        }
+
+        function exportDataBackup() {
+            const dataStr = JSON.stringify(appState, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `StudyPlanner_Backup_${getTodayDateStr()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('فایل بکاپ در پوشه Downloads گوشی ذخیره شد');
+        }
+
+        function importDataBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && Array.isArray(imported.subjects) && imported.tasksByDate && typeof imported.tasksByDate === 'object' && !Array.isArray(imported.tasksByDate)) {
+                        appState = normalizeAppState(imported);
+                        persistData();
+                        initApp();
+                        showToast('اطلاعات با موفقیت بازیابی شد!');
+                    } else {
+                        showToast('فایل انتخاب شده معتبر نیست');
+                    }
+                } catch (err) {
+                    showToast('خطا در خواندن فایل بکاپ');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function switchTab(tabName) {
+            ['plan', 'timer', 'analytics', 'settings'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const navBtn = document.getElementById(`nav-${t}`);
+                navBtn.className = 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+            });
+
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`nav-${tabName}`);
+            activeBtn.className = 'nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/60 transition';
+
+            if (tabName === 'analytics') {
+                renderAnalyticsCharts();
+            }
+        }
+
+        function toggleTheme() {
+            appState.theme = appState.theme === 'light' ? 'dark' : 'light';
+            persistData();
+            applyTheme();
+            if (!document.getElementById('tab-analytics').classList.contains('hidden')) {
+                renderAnalyticsCharts();
+            }
+        }
+
+        function applyTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (appState.theme === 'dark') {
+                html.classList.add('dark');
+                if (icon) icon.setAttribute('data-lucide', 'sun');
+            } else {
+                html.classList.remove('dark');
+                if (icon) icon.setAttribute('data-lucide', 'moon');
+            }
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast-box');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        function toPersianNum(num) {
+            const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+            return String(num).replace(/\d/g, x => persianDigits[x]);
+        }
+
+        let deferredInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', event => {
+            event.preventDefault();
+            deferredInstallPrompt = event;
+            const btn = document.getElementById('install-app-btn');
+            if (btn) btn.classList.remove('hidden');
+        });
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            const btn = document.getElementById('install-app-btn');
+            if (btn) { btn.textContent = 'برنامه نصب شد'; btn.disabled = true; }
+            const help = document.getElementById('install-help');
+            if (help) help.textContent = 'دستیار مطالعه به صفحه برنامه‌های گوشی اضافه شد.';
+        });
+        async function installApp() {
+            if (!deferredInstallPrompt) {
+                showToast('از منوی Chrome گزینه نصب برنامه یا افزودن به صفحه اصلی را انتخاب کن.');
+                return;
+            }
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+        }
+
+        registerServiceWorker();
+        window.addEventListener('load', initApp, { once: true });
+    </script>
+</body>
+</html>
