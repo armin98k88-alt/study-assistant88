@@ -592,10 +592,10 @@
                             body: isStart
                                 ? 'درس «' + subject.name + '» — ' + (task.topic || '') + ' (' + (task.duration || 0) + ' دقیقه)'
                                 : 'خسته نباشی! مطالعه درس «' + subject.name + '» — ' + (task.topic || '') + ' تمام شد.',
-                            schedule: { at, allowWhileIdle: true },
-                            channelId: 'study-alarms',
-                            smallIcon: 'ic_stat_icon_config_sample',
-                            extra: { taskId: task.id, date, type }
+                            at: timestamp,
+                            taskId: task.id,
+                            date,
+                            type
                         });
                     });
                 });
