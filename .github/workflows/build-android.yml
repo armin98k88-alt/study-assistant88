@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - android-native-alarms
+      - android-alarmmanager
     paths:
       - 'index.html'
       - 'native-alarms.js'
