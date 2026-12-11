@@ -5,8 +5,9 @@
   "description": "Android wrapper for Study Assistant PWA",
   "scripts": {
     "build:android": "npx cap sync android",
-    "verify:android": "node --check www/index.html",
-    "build:native": "esbuild native-alarms.js --bundle --format=iife --outfile=www/native-alarms.js"
+    "verify:android": "node --check www/native-alarms.js && node --check www/index.html",
+    "build:native": "esbuild native-alarms.js --bundle --format=iife --outfile=www/native-alarms.js",
+    "build:web": "mkdir -p www/icons && cp index.html manifest.json sw.js www/ && cp -R icons/. www/icons/ && esbuild native-alarms.js --bundle --format=iife --outfile=www/native-alarms.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
