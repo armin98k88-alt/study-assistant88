@@ -530,11 +530,93 @@
         function persistData() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                queueNativeStudyAlarmSync();
                 return true;
             } catch (error) {
                 console.error('Unable to save study data:', error);
                 showToast('ذخیره‌سازی ناموفق بود؛ فضای حافظه گوشی را بررسی کن و از اطلاعات بکاپ بگیر.');
                 return false;
+            }
+        }
+
+        // Native Android alarms: scheduled independently of the WebView timer.
+        let nativeAlarmSyncChain = Promise.resolve();
+        function queueNativeStudyAlarmSync() {
+            if (!window.Capacitor || typeof window.Capacitor.isNativePlatform !== 'function' || !window.Capacitor.isNativePlatform()) return;
+            nativeAlarmSyncChain = nativeAlarmSyncChain.then(syncNativeStudyAlarms).catch(error => {
+                console.warn('Native study alarm sync failed:', error);
+            });
+        }
+
+        async function syncNativeStudyAlarms() {
+            const plugin = window.Capacitor?.Plugins?.LocalNotifications;
+            if (!plugin) return;
+
+            const notifications = [];
+            const now = Date.now();
+            const horizon = now + 60 * 24 * 60 * 60 * 1000;
+            const makeNotificationId = (value) => {
+                let hash = 2166136261;
+                for (let i = 0; i < value.length; i++) {
+                    hash ^= value.charCodeAt(i);
+                    hash = Math.imul(hash, 16777619);
+                }
+                return (hash >>> 0) % 2147483647 + 1;
+            };
+
+            Object.entries(appState.tasksByDate || {}).forEach(([date, tasks]) => {
+                if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Array.isArray(tasks)) return;
+                tasks.forEach(task => {
+                    const subject = appState.subjects.find(item => item.id === task.subjectId) || { name: 'درس' };
+                    [['start', task.startTime], ['end', task.endTime]].forEach(([type, time]) => {
+                        if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time || '')) return;
+                        const at = new Date(date + 'T' + time + ':00');
+                        const timestamp = at.getTime();
+                        if (!Number.isFinite(timestamp) || timestamp <= now || timestamp > horizon) return;
+                        const isStart = type === 'start';
+                        notifications.push({
+                            id: makeNotificationId(date + '_' + task.id + '_' + type),
+                            title: isStart ? 'زمان شروع مطالعه فرا رسید! 📚' : 'زمان پایان مطالعه رسید! 🎉',
+                            body: isStart
+                                ? 'درس «' + subject.name + '» — ' + (task.topic || '') + ' (' + (task.duration || 0) + ' دقیقه)'
+                                : 'خسته نباشی! مطالعه درس «' + subject.name + '» — ' + (task.topic || '') + ' تمام شد.',
+                            schedule: { at, allowWhileIdle: true },
+                            channelId: 'study-alarms',
+                            smallIcon: 'ic_stat_icon_config_sample',
+                            extra: { taskId: task.id, date, type }
+                        });
+                    });
+                });
+            });
+
+            if (notifications.length) {
+                const permission = await plugin.checkPermissions();
+                if (permission.display !== 'granted') {
+                    const requested = await plugin.requestPermissions();
+                    if (requested.display !== 'granted') return;
+                }
+                try {
+                    await plugin.createChannel({
+                        id: 'study-alarms',
+                        name: 'هشدارهای مطالعه',
+                        description: 'اعلان شروع و پایان برنامه‌های درسی',
+                        importance: 5,
+                        vibrationEnabled: true,
+                        lightsEnabled: true
+                    });
+                } catch (channelError) {
+                    console.log('Notification channel info:', channelError);
+                }
+            }
+
+            const pending = await plugin.getPending();
+            const oldNotifications = (pending.notifications || []).map(item => ({ id: item.id }));
+            if (oldNotifications.length) await plugin.cancel({ notifications: oldNotifications });
+            if (notifications.length) {
+                const result = await plugin.schedule({ notifications });
+                if (result && result.warnings && result.warnings.length) {
+                    console.warn('Some study alarms may be inexact:', result.warnings);
+                }
             }
         }
 
@@ -820,6 +902,7 @@
             updateGamificationUI();
             setRandomQuote();
             startAlarmWatcher();
+            queueNativeStudyAlarmSync();
             if (typeof lucide !== 'undefined') lucide.createIcons();
         }
 
