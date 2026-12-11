@@ -7,6 +7,7 @@ on:
       - android-native-alarms
     paths:
       - 'index.html'
+      - 'native-alarms.js'
       - 'manifest.json'
       - 'sw.js'
       - 'icons/**'
@@ -38,11 +39,10 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Prepare web assets
+      - name: Build web assets
         run: |
-          mkdir -p www/icons
-          cp index.html manifest.json sw.js www/
-          cp -R icons/. www/icons/
+          npm run build:web
+          npm run verify:android
 
       - name: Generate Android project
         run: npx cap add android
