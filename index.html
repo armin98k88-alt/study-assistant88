@@ -19,6 +19,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
 
+    <script src="./native-alarms.js"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -539,7 +540,7 @@
             }
         }
 
-        // Native Android alarms: scheduled independently of the WebView timer.
+        // Send study plan alarms to the native Android notification bridge.
         let nativeAlarmSyncChain = Promise.resolve();
         function queueNativeStudyAlarmSync() {
             if (!window.Capacitor || typeof window.Capacitor.isNativePlatform !== 'function' || !window.Capacitor.isNativePlatform()) return;
@@ -549,8 +550,8 @@
         }
 
         async function syncNativeStudyAlarms() {
-            const plugin = window.Capacitor?.Plugins?.LocalNotifications;
-            if (!plugin) return;
+            const bridge = window.NativeStudyAlarmBridge;
+            if (!bridge || typeof bridge.sync !== 'function') return;
 
             const notifications = [];
             const now = Date.now();
@@ -565,13 +566,23 @@
             };
 
             Object.entries(appState.tasksByDate || {}).forEach(([date, tasks]) => {
-                if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Array.isArray(tasks)) return;
+                const dateParts = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(date);
+                if (!dateParts || !Array.isArray(tasks)) return;
                 tasks.forEach(task => {
                     if (task.completed) return;
                     const subject = appState.subjects.find(item => item.id === task.subjectId) || { name: 'درس' };
                     [['start', task.startTime], ['end', task.endTime]].forEach(([type, time]) => {
-                        if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time || '')) return;
-                        const at = new Date(date + 'T' + time + ':00');
+                        const timeParts = /^([01]\\d|2[0-3]):([0-5]\\d)$/.exec(time || '');
+                        if (!timeParts) return;
+                        const at = new Date(
+                            Number(dateParts[1]),
+                            Number(dateParts[2]) - 1,
+                            Number(dateParts[3]),
+                            Number(timeParts[1]),
+                            Number(timeParts[2]),
+                            0,
+                            0
+                        );
                         const timestamp = at.getTime();
                         if (!Number.isFinite(timestamp) || timestamp <= now || timestamp > horizon) return;
                         const isStart = type === 'start';
@@ -590,34 +601,15 @@
                 });
             });
 
-            if (notifications.length) {
-                const permission = await plugin.checkPermissions();
-                if (permission.display !== 'granted') {
-                    const requested = await plugin.requestPermissions();
-                    if (requested.display !== 'granted') return;
-                }
-                try {
-                    await plugin.createChannel({
-                        id: 'study-alarms',
-                        name: 'هشدارهای مطالعه',
-                        description: 'اعلان شروع و پایان برنامه‌های درسی',
-                        importance: 5,
-                        vibrationEnabled: true,
-                        lightsEnabled: true
-                    });
-                } catch (channelError) {
-                    console.log('Notification channel info:', channelError);
-                }
+            const result = await bridge.sync(notifications);
+            if (result?.permissionDenied) {
+                console.warn('Notification permission is required for study alarms.');
             }
-
-            const pending = await plugin.getPending();
-            const oldNotifications = (pending.notifications || []).map(item => ({ id: item.id }));
-            if (oldNotifications.length) await plugin.cancel({ notifications: oldNotifications });
-            if (notifications.length) {
-                const result = await plugin.schedule({ notifications });
-                if (result && result.warnings && result.warnings.length) {
-                    console.warn('Some study alarms may be inexact:', result.warnings);
-                }
+            if (result?.exactAlarmPermissionRequired) {
+                console.warn('Exact alarm permission is required for precise study alarms.');
+            }
+            if (result?.truncated) {
+                console.warn('Only the first 450 upcoming study alarms were scheduled.');
             }
         }
 
