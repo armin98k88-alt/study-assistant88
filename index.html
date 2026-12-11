@@ -136,9 +136,14 @@
             </div>
 
             <div class="bg-white dark:bg-surface-cardDark p-3 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
-                <div class="flex items-center justify-between mb-2 px-1">
-                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">برنامه هفتگی (شنبه تا جمعه)</span>
-                    <button onclick="selectToday()" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">برو به امروز</button>
+                <div class="flex items-center justify-between mb-2 px-1 gap-1">
+                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">برنامه هفتگی</span>
+                    <div class="flex items-center gap-1">
+                        <button onclick="shiftWeek(-1)" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800" aria-label="هفته قبل"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                        <span id="current-week-label" class="text-[10px] text-slate-500 dark:text-slate-400 text-center min-w-0"></span>
+                        <button onclick="shiftWeek(1)" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800" aria-label="هفته بعد"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                        <button onclick="selectToday()" class="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 whitespace-nowrap">امروز</button>
+                    </div>
                 </div>
                 <div id="week-days-container" class="grid grid-cols-7 gap-1.5 text-center"></div>
             </div>
@@ -161,6 +166,9 @@
             <div class="flex items-center justify-between pt-1 gap-2">
                 <h2 id="selected-day-title" class="text-sm font-bold text-slate-800 dark:text-slate-100">برنامه‌های امروز</h2>
                 <div class="flex items-center gap-1.5">
+                    <button onclick="copySelectedDay()" class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold px-2 py-2 rounded-xl" title="کپی برنامه‌های این روز به تاریخ دیگر">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>کپی روز</span>
+                    </button>
                     <button onclick="generateSmartPlan()" class="flex items-center gap-1 bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 text-[11px] font-bold px-2.5 py-2 rounded-xl active:scale-95 transition" title="پیشنهاد برنامه بر اساس عملکرد قبلی">
                         <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>برنامه هوشمند</span>
                     </button>
@@ -360,7 +368,12 @@
                 </div>
 
                 <div>
-                    <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">۳. ساعت شروع و پایان مطالعه</label>
+                    <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">۳. تاریخ برنامه</label>
+                    <input id="task-date" type="date" onchange="selectTaskDateFromPicker()" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm font-bold outline-none" dir="ltr">
+                    <p id="task-date-jalali" class="text-[11px] text-indigo-600 dark:text-indigo-400 mt-1"></p>
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">۴. ساعت شروع و پایان مطالعه</label>
                     <div class="grid grid-cols-2 gap-3">
                         <div class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2">
                             <span class="text-[10px] text-slate-400 block">ساعت شروع</span>
@@ -375,7 +388,7 @@
 
                 <div>
                     <div class="flex items-center justify-between mb-1">
-                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300">۴. زمان مطالعه (دقیقه)</label>
+                        <label class="text-xs font-bold text-slate-600 dark:text-slate-300">۵. زمان مطالعه (دقیقه)</label>
                         <span class="text-[10px] text-indigo-500">محاسبه خودکار از روی ساعت</span>
                     </div>
                     <input id="task-duration" type="number" min="1" value="45" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none">
@@ -553,8 +566,11 @@
             return new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }).format(dateObj);
         }
 
+        let weekOffset = 0;
+
         function getCurrentWeekDays() {
             const today = new Date();
+            today.setDate(today.getDate() + weekOffset * 7);
             const dayOfWeek = today.getDay();
             const diffToSaturday = (dayOfWeek + 1) % 7;
             const saturday = new Date(today);
@@ -794,6 +810,8 @@
             const container = document.getElementById('week-days-container');
             const days = getCurrentWeekDays();
             container.innerHTML = '';
+            const weekLabel = document.getElementById('current-week-label');
+            if (weekLabel) weekLabel.textContent = formatJalaliShort(days[0].dateObj) + ' تا ' + formatJalaliShort(days[6].dateObj);
 
             days.forEach(day => {
                 const isSelected = day.iso === selectedDateStr;
@@ -824,10 +842,60 @@
             });
         }
 
+        function shiftWeek(direction) {
+            weekOffset += Number(direction) || 0;
+            const days = getCurrentWeekDays();
+            if (!days.some(day => day.iso === selectedDateStr)) selectedDateStr = days[0].iso;
+            renderWeekStrip();
+            renderTasksForSelectedDate();
+        }
+
+        function selectTaskDateFromPicker() {
+            const value = document.getElementById('task-date').value;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+            selectedDateStr = value;
+            const picked = new Date(value + 'T12:00:00');
+            const today = new Date();
+            const start = new Date(today);
+            start.setDate(today.getDate() - ((today.getDay() + 1) % 7));
+            start.setHours(12,0,0,0);
+            const diffDays = Math.round((picked - start) / 86400000);
+            weekOffset = Math.floor(diffDays / 7);
+            updateTaskDateLabel();
+            renderWeekStrip();
+        }
+
+        function updateTaskDateLabel() {
+            const value = document.getElementById('task-date')?.value;
+            const label = document.getElementById('task-date-jalali');
+            if (label && value) label.textContent = formatJalaliShort(new Date(value + 'T12:00:00'));
+        }
+
         function selectToday() {
+            weekOffset = 0;
             selectedDateStr = getTodayDateStr();
             renderWeekStrip();
             renderTasksForSelectedDate();
+        }
+
+        function copySelectedDay() {
+            const source = appState.tasksByDate[selectedDateStr] || [];
+            if (!source.length) { showToast('برای این روز برنامه‌ای وجود ندارد.'); return; }
+            const target = prompt('تاریخ مقصد را به شکل میلادی سال-ماه-روز وارد کن (مثلاً 2026-12-12):');
+            if (target === null) return;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(target) || Number.isNaN(new Date(target + 'T12:00:00').getTime())) {
+                showToast('قالب تاریخ درست نیست. نمونه: 2026-12-12'); return;
+            }
+            if (target === selectedDateStr) { showToast('تاریخ مقصد با روز مبدأ یکسان است.'); return; }
+            const copies = source.map((task, index) => ({
+                id: 'copy-' + Date.now() + '-' + index,
+                subjectId: task.subjectId, topic: task.topic, startTime: task.startTime,
+                endTime: task.endTime, duration: task.duration, completed: false,
+                testTotal: 0, testCorrect: 0, testWrong: 0, testPercent: 0
+            }));
+            appState.tasksByDate[target] = (appState.tasksByDate[target] || []).concat(copies);
+            persistData();
+            showToast(toPersianNum(copies.length) + ' برنامه به روز مقصد کپی شد.');
         }
 
         function renderTasksForSelectedDate() {
@@ -965,6 +1033,8 @@
             document.getElementById('task-start-time').value = `${startH}:${startM}`;
             document.getElementById('task-end-time').value = `${endH}:${endM}`;
             document.getElementById('task-duration').value = 45;
+            document.getElementById('task-date').value = selectedDateStr;
+            updateTaskDateLabel();
 
             document.getElementById('task-modal').classList.remove('hidden');
         }
@@ -1044,6 +1114,9 @@
             const startTime = document.getElementById('task-start-time').value;
             const endTime = document.getElementById('task-end-time').value;
             const duration = Number(document.getElementById('task-duration').value) || 0;
+            const chosenDate = document.getElementById('task-date').value;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(chosenDate)) { showToast('لطفاً تاریخ برنامه را انتخاب کن.'); return; }
+            selectedDateStr = chosenDate;
             if (!topic) { showToast('لطفاً نام درس یا فصل کتاب را وارد کن!'); return; }
             if (!Number.isInteger(duration) || duration < 1 || duration > 1440) { showToast('مدت مطالعه باید بین ۱ تا ۱۴۴۰ دقیقه باشد.'); return; }
 
@@ -1206,6 +1279,8 @@
             document.getElementById('task-start-time').value = task.startTime || '';
             document.getElementById('task-end-time').value = task.endTime || '';
             document.getElementById('task-duration').value = task.duration;
+            document.getElementById('task-date').value = selectedDateStr;
+            updateTaskDateLabel();
             document.getElementById('task-modal').classList.remove('hidden');
         }
 
