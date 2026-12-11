@@ -566,13 +566,13 @@
             };
 
             Object.entries(appState.tasksByDate || {}).forEach(([date, tasks]) => {
-                const dateParts = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(date);
+                const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
                 if (!dateParts || !Array.isArray(tasks)) return;
                 tasks.forEach(task => {
                     if (task.completed) return;
                     const subject = appState.subjects.find(item => item.id === task.subjectId) || { name: 'درس' };
                     [['start', task.startTime], ['end', task.endTime]].forEach(([type, time]) => {
-                        const timeParts = /^([01]\\d|2[0-3]):([0-5]\\d)$/.exec(time || '');
+                        const timeParts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time || '');
                         if (!timeParts) return;
                         const at = new Date(
                             Number(dateParts[1]),
