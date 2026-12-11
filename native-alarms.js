@@ -43,17 +43,6 @@
       console.warn('Notification channel setup:', error);
     }
 
-    if (typeof plugin.checkExactNotificationSetting === 'function' &&
-        typeof plugin.changeExactNotificationSetting === 'function') {
-      const exact = await plugin.checkExactNotificationSetting();
-      if (exact && exact.exact_alarm !== 'granted') {
-        const changed = await plugin.changeExactNotificationSetting();
-        if (!changed || changed.exact_alarm !== 'granted') {
-          return { exactAlarmPermissionRequired: true, scheduled: 0 };
-        }
-      }
-    }
-
     const safeNotifications = notifications.slice(0, 450).map(item => ({
       ...item,
       isExactNotification: true,
