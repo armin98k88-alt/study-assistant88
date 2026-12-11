@@ -414,6 +414,15 @@
                 </button>
             </div>
 
+            <div class="rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 p-3 space-y-2">
+                <label for="actual-study-minutes" class="block text-xs font-bold text-slate-700 dark:text-slate-200">چند دقیقه واقعاً مطالعه کردی؟</label>
+                <div class="flex items-center gap-2">
+                    <input id="actual-study-minutes" type="number" inputmode="numeric" min="0" max="1440" step="1" placeholder="مثلاً ۱۰" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500">
+                    <span class="text-xs text-slate-500 whitespace-nowrap">دقیقه</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">فقط زمان واقعی را وارد کن؛ لازم نیست با زمان برنامه‌ریزی‌شده برابر باشد.</p>
+            </div>
+
             <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 اگر در این بازه زمانی تست زدی تعدادش را وارد کن؛ اگر تست نداشتی مستقیم روی دکمه <b>«تست نداشتم»</b> بزن.
             </p>
@@ -498,7 +507,7 @@
                         id: t.id, subjectId: String(t.subjectId || ''), topic: String(t.topic || '').slice(0, 200),
                         startTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(t.startTime || '') ? t.startTime : '',
                         endTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(t.endTime || '') ? t.endTime : '',
-                        duration: Math.max(0, Math.min(1440, Number(t.duration) || 0)), completed: Boolean(t.completed),
+                        duration: Math.max(0, Math.min(1440, Number(t.duration) || 0)), actualDuration: t.actualDuration == null ? null : Math.max(0, Math.min(1440, Number(t.actualDuration) || 0)), completed: Boolean(t.completed),
                         testTotal: Math.max(0, Math.min(100000, Math.floor(Number(t.testTotal) || 0))), testCorrect: Math.max(0, Math.min(100000, Math.floor(Number(t.testCorrect) || 0))),
                         testWrong: Math.max(0, Math.min(100000, Math.floor(Number(t.testWrong) || 0))), testPercent: Math.max(-33, Math.min(100, Number(t.testPercent) || 0))
                     }));
@@ -916,7 +925,7 @@
 
             tasks.forEach(t => {
                 if (t.completed) {
-                    totalMinutes += Number(t.duration || 0);
+                    totalMinutes += getActualStudyMinutes(t);
                     completedCount++;
                 }
                 if (t.testTotal > 0) {
@@ -1070,7 +1079,7 @@
             Object.entries(appState.tasksByDate).forEach(([date, tasks]) => {
                 (tasks || []).forEach(task => {
                     const st = stats[task.subjectId]; if (!st) return;
-                    if (task.completed) st.minutes += Number(task.duration || 0);
+                    if (task.completed) st.minutes += getActualStudyMinutes(task);
                     else if (date === selectedDateStr) st.pending++;
                     if (Number(task.testTotal) > 0) {
                         st.tests += Number(task.testTotal);
@@ -1186,11 +1195,17 @@
                 openPostStudyModal(taskId);
             } else {
                 task.completed = false;
+                task.actualDuration = null;
                 addPoints(-20);
                 persistData();
                 renderTasksForSelectedDate();
                 showToast('وضعیت به انجام‌نشده تغییر کرد');
             }
+        }
+
+        function getActualStudyMinutes(task) {
+            if (!task || !task.completed) return 0;
+            return task.actualDuration == null ? Number(task.duration || 0) : Number(task.actualDuration || 0);
         }
 
         function openPostStudyModal(taskId) {
@@ -1202,6 +1217,7 @@
             const sub = appState.subjects.find(s => s.id === task.subjectId) || { name: '' };
             document.getElementById('post-study-title').textContent = `پایان مطالعه ${sub.name}: ${task.topic}`;
 
+            document.getElementById('actual-study-minutes').value = task.actualDuration == null ? '' : task.actualDuration;
             document.getElementById('post-test-total').value = task.testTotal || '';
             document.getElementById('post-test-correct').value = task.testCorrect || '';
             document.getElementById('post-test-wrong').value = task.testWrong || '';
@@ -1235,6 +1251,15 @@
             const tasks = appState.tasksByDate[selectedDateStr] || [];
             const task = tasks.find(t => t.id === activePostStudyTaskId);
             if (!task) return;
+
+            const actualMinutesRaw = document.getElementById('actual-study-minutes').value.trim();
+            const actualMinutes = Number(actualMinutesRaw);
+            if (actualMinutesRaw === '' || !Number.isInteger(actualMinutes) || actualMinutes < 0 || actualMinutes > 1440) {
+                showToast('لطفاً مدت واقعی مطالعه را به دقیقه وارد کن.');
+                document.getElementById('actual-study-minutes').focus();
+                return;
+            }
+            task.actualDuration = actualMinutes;
 
             if (withTests) {
                 const total = Number(document.getElementById('post-test-total').value);
@@ -1411,6 +1436,7 @@
                 subjectId,
                 topic: `مطالعه با تایمر (${timerMode === 'pomodoro' ? 'پومودورو' : 'کرنومتر'})`,
                 duration: studiedMinutes,
+                actualDuration: studiedMinutes,
                 completed: true,
                 testTotal: 0,
                 testCorrect: 0,
@@ -1434,7 +1460,7 @@
             const labels = weekDays.map(d => d.fullName);
             const dailyMinutesData = weekDays.map(d => {
                 const tasks = appState.tasksByDate[d.iso] || [];
-                return tasks.filter(t => t.completed).reduce((sum, t) => sum + Number(t.duration || 0), 0);
+                return tasks.reduce((sum, t) => sum + getActualStudyMinutes(t), 0);
             });
 
             const totalWeekMins = dailyMinutesData.reduce((a, b) => a + b, 0);
@@ -1477,7 +1503,7 @@
             weekDays.forEach(d => {
                 (appState.tasksByDate[d.iso] || []).forEach(t => {
                     if (subjectStats[t.subjectId]) {
-                        if (t.completed) subjectStats[t.subjectId].minutes += Number(t.duration || 0);
+                        if (t.completed) subjectStats[t.subjectId].minutes += getActualStudyMinutes(t);
                         if (t.testTotal > 0) {
                             subjectStats[t.subjectId].tests += Number(t.testTotal);
                             subjectStats[t.subjectId].percentSum += Number(t.testPercent || 0);
