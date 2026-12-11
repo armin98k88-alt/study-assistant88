@@ -14,11 +14,10 @@
       previousIds = [];
     }
 
-    if (previousIds.length) {
-      await plugin.cancel({ notifications: previousIds.map(id => ({ id })) });
-    }
-
     if (!notifications.length) {
+      if (previousIds.length) {
+        await plugin.cancel({ notifications: previousIds.map(id => ({ id })) });
+      }
       localStorage.setItem(STORAGE_KEY, '[]');
       return { scheduled: 0 };
     }
@@ -44,26 +43,34 @@
       console.warn('Notification channel setup:', error);
     }
 
-    try {
-      if (typeof plugin.checkExactNotificationSetting === 'function' &&
-          typeof plugin.changeExactNotificationSetting === 'function') {
-        const exact = await plugin.checkExactNotificationSetting();
-        if (exact && exact.exactAlarm !== 'granted') {
-          await plugin.changeExactNotificationSetting();
+    if (typeof plugin.checkExactNotificationSetting === 'function' &&
+        typeof plugin.changeExactNotificationSetting === 'function') {
+      const exact = await plugin.checkExactNotificationSetting();
+      if (exact && exact.exactAlarm !== 'granted') {
+        const changed = await plugin.changeExactNotificationSetting();
+        if (!changed || changed.exactAlarm !== 'granted') {
           return { exactAlarmPermissionRequired: true, scheduled: 0 };
         }
       }
-    } catch (error) {
-      console.warn('Exact alarm permission check:', error);
     }
 
-    const safeNotifications = notifications.slice(0, 450);
+    const safeNotifications = notifications.slice(0, 450).map(item => ({
+      ...item,
+      isExactNotification: true,
+      isExactMandatory: true,
+      foreground: true
+    }));
     const result = await plugin.schedule({ notifications: safeNotifications });
     const ids = safeNotifications.map(item => item.id);
+    const keep = new Set(ids);
+    const obsoleteIds = previousIds.filter(id => !keep.has(id));
+    if (obsoleteIds.length) {
+      await plugin.cancel({ notifications: obsoleteIds.map(id => ({ id })) });
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
 
-    if (result?.warnings?.length) {
-      console.warn('Android notification scheduling warnings:', result.warnings);
+    if (result?.warning) {
+      console.warn('Android notification scheduling warning:', result.warning);
     }
     return { scheduled: ids.length, truncated: notifications.length > ids.length };
   }
