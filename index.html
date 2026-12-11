@@ -672,36 +672,62 @@
             return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         }
 
-        function checkScheduledAlarms() {
-            const todayStr = getTodayDateStr();
-            const currentHHMM = getCurrentHHMM();
-            const todayTasks = appState.tasksByDate[todayStr] || [];
+        const ALARM_LAST_CHECK_KEY = 'study_assistant_alarm_last_check_v1';
+        const ALARM_FIRED_PREFIX = 'study_assistant_alarm_fired_v1_';
 
+        function wasAlarmAlreadyFired(key) {
+            try { return localStorage.getItem(ALARM_FIRED_PREFIX + key) === '1'; }
+            catch (error) { return triggeredAlarms.has(key); }
+        }
+
+        function markAlarmAsFired(key) {
+            triggeredAlarms.add(key);
+            try { localStorage.setItem(ALARM_FIRED_PREFIX + key, '1'); } catch (error) {}
+        }
+
+        function checkScheduledAlarms() {
+            const now = new Date();
+            const todayStr = getTodayDateStr();
+            const todayTasks = appState.tasksByDate[todayStr] || [];
+            let lastCheckMs = null;
+            try {
+                const savedCheck = Number(localStorage.getItem(ALARM_LAST_CHECK_KEY));
+                if (Number.isFinite(savedCheck) && savedCheck > 0) lastCheckMs = savedCheck;
+            } catch (error) {}
+
+            const graceMs = 5 * 60 * 1000;
             todayTasks.forEach(task => {
                 const sub = appState.subjects.find(s => s.id === task.subjectId) || { name: 'درس' };
+                ['start', 'end'].forEach(type => {
+                    const time = type === 'start' ? task.startTime : task.endTime;
+                    if (!time) return;
+                    const scheduledAt = new Date(todayStr + 'T' + time + ':00').getTime();
+                    const lateBy = now.getTime() - scheduledAt;
+                    const crossedSinceLastCheck = lastCheckMs === null
+                        ? lateBy >= 0 && lateBy < 60 * 1000
+                        : scheduledAt > lastCheckMs && lateBy >= 0;
+                    if (lateBy < 0 || lateBy > graceMs || !crossedSinceLastCheck) return;
 
-                if (task.startTime && task.startTime === currentHHMM) {
-                    const keyStart = `${todayStr}_${task.id}_start_${currentHHMM}`;
-                    if (!triggeredAlarms.has(keyStart)) {
-                        triggeredAlarms.add(keyStart);
-                        triggerStudyAlarm('start', task, sub.name);
-                    }
-                }
-
-                if (task.endTime && task.endTime === currentHHMM) {
-                    const keyEnd = `${todayStr}_${task.id}_end_${currentHHMM}`;
-                    if (!triggeredAlarms.has(keyEnd)) {
-                        triggeredAlarms.add(keyEnd);
-                        triggerStudyAlarm('end', task, sub.name);
-                    }
-                }
+                    const alarmKey = todayStr + '_' + task.id + '_' + type + '_' + time;
+                    if (wasAlarmAlreadyFired(alarmKey)) return;
+                    markAlarmAsFired(alarmKey);
+                    triggerStudyAlarm(type, task, sub.name);
+                });
             });
+
+            try { localStorage.setItem(ALARM_LAST_CHECK_KEY, String(now.getTime())); } catch (error) {}
         }
 
         let alarmWatcherInterval = null;
         let alarmVisibilityListenerAdded = false;
         function startAlarmWatcher() {
             checkScheduledAlarms();
+            if (!window.__studyAlarmPageHideBound) {
+                window.addEventListener('pagehide', () => {
+                    try { localStorage.setItem(ALARM_LAST_CHECK_KEY, String(Date.now())); } catch (error) {}
+                });
+                window.__studyAlarmPageHideBound = true;
+            }
             if (!alarmWatcherInterval) alarmWatcherInterval = setInterval(checkScheduledAlarms, 5000);
             if (!alarmVisibilityListenerAdded) {
                 document.addEventListener('visibilitychange', () => {
