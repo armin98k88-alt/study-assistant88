@@ -46,9 +46,9 @@
     if (typeof plugin.checkExactNotificationSetting === 'function' &&
         typeof plugin.changeExactNotificationSetting === 'function') {
       const exact = await plugin.checkExactNotificationSetting();
-      if (exact && exact.exactAlarm !== 'granted') {
+      if (exact && exact.exact_alarm !== 'granted') {
         const changed = await plugin.changeExactNotificationSetting();
-        if (!changed || changed.exactAlarm !== 'granted') {
+        if (!changed || changed.exact_alarm !== 'granted') {
           return { exactAlarmPermissionRequired: true, scheduled: 0 };
         }
       }
