@@ -4,7 +4,8 @@
   "private": true,
   "description": "Android wrapper for Study Assistant PWA",
   "scripts": {
-    "build:android": "npx cap sync android"
+    "build:android": "npx cap sync android",
+    "verify:android": "node --check www/index.html"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
