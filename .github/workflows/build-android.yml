@@ -50,8 +50,23 @@ jobs:
       - name: Sync Capacitor plugins
         run: npx cap sync android
 
-      - name: Add Android notification permissions
+      - name: Install native AlarmManager implementation
         run: |
+          mkdir -p android/app/src/main/java/com/studyassistant/app
+          cp android-native/*.java android/app/src/main/java/com/studyassistant/app/
+          cat > android/app/src/main/java/com/studyassistant/app/MainActivity.java <<'JAVA'
+          package com.studyassistant.app;
+
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(android.os.Bundle savedInstanceState) {
+                  registerPlugin(StudyAlarmPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          JAVA
           python3 - <<'PY'
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
@@ -61,7 +76,18 @@ jobs:
               <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'''
           if "android.permission.POST_NOTIFICATIONS" not in s:
-              s = s.replace(marker, marker + "\n    " + permissions, 1)
+              s = s.replace(marker, marker + "\\n    " + permissions, 1)
+          app_marker = '<application'
+          receiver = '''<receiver android:name=".StudyAlarmReceiver" android:enabled="true" android:exported="false" />
+                  <receiver android:name=".StudyAlarmBootReceiver" android:enabled="true" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      </intent-filter>
+                  </receiver>'''
+          if ".StudyAlarmReceiver" not in s:
+              s = s.replace(app_marker, app_marker, 1)
+              close = s.rfind("</application>")
+              s = s[:close] + receiver + "\\n        " + s[close:]
           p.write_text(s)
           PY
 
