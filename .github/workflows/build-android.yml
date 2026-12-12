@@ -175,7 +175,7 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature-check.txt"
           ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: *//Ip' "$RUNNER_TEMP/apk-signature-check.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          EXPECTED="a1b59189b32594ee3fe306ac1b7a5d200058a54faa5dfc6a1f505601ed63b69aa"
+          EXPECTED="a1b59189b32594ee3fe306ac1b7a5d20058a54faa5dfc6a1f505601ed63b69aa"
           if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "APK certificate fingerprint does not match the saved release key."
             exit 1
