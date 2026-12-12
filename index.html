@@ -1865,7 +1865,7 @@
             const allowedTaskKeys = ['id', 'subjectId', 'topic', 'startTime', 'endTime', 'duration', 'actualDuration', 'completed', 'testTotal', 'testCorrect', 'testWrong', 'testPercent'];
             let totalTasks = 0;
             for (const [date, tasks] of Object.entries(data.tasksByDate)) {
-                if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) || new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) return 'یکی از تاریخ‌های برنامه در بکاپ نامعتبر است';
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) || new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) return 'یکی از تاریخ‌های برنامه در بکاپ نامعتبر است';
                 if (!Array.isArray(tasks)) return 'ساختار برنامه‌های یکی از روزها معتبر نیست';
                 totalTasks += tasks.length;
                 if (totalTasks > 10000) return 'تعداد برنامه‌های بکاپ بیش از حد مجاز است';
@@ -1875,7 +1875,7 @@
                     if (task.subjectId !== undefined && (typeof task.subjectId !== 'string' || task.subjectId.length > 80)) return 'شناسه درس در یکی از برنامه‌ها نامعتبر است';
                     if (task.topic !== undefined && (typeof task.topic !== 'string' || task.topic.length > 200)) return 'عنوان یکی از برنامه‌ها نامعتبر است';
                     for (const key of ['startTime', 'endTime']) {
-                        if (task[key] !== undefined && (typeof task[key] !== 'string' || (task[key] !== '' && !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(task[key])))) return 'زمان یکی از برنامه‌ها نامعتبر است';
+                        if (task[key] !== undefined && (typeof task[key] !== 'string' || (task[key] !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(task[key])))) return 'زمان یکی از برنامه‌ها نامعتبر است';
                     }
                     if (task.duration !== undefined && !isNumberInRange(task.duration, 0, 1440)) return 'مدت یکی از برنامه‌ها نامعتبر است';
                     if (task.actualDuration !== undefined && task.actualDuration !== null && !isNumberInRange(task.actualDuration, 0, 1440)) return 'مدت واقعی یکی از برنامه‌ها نامعتبر است';
