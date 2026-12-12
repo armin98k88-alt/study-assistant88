@@ -142,7 +142,10 @@ jobs:
               }
 
               '''
-          s = s[:build_open] + signing + s[build_open:]
+          build_start = s.rfind("buildTypes", 0, build_open)
+          if build_start < android_open:
+              raise SystemExit("Could not locate buildTypes declaration")
+          s = s[:build_start] + signing + s[build_start:]
           build_open, build_close = block_bounds(s, "buildTypes", android_open)
           release_open, release_close = block_bounds(s, "release", build_open)
           insert_at = release_open + 1
