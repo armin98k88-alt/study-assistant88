@@ -81,16 +81,16 @@ jobs:
           if "android.permission.POST_NOTIFICATIONS" not in s:
               if marker not in s:
                   raise SystemExit("Android manifest marker not found")
-              s = s.replace(marker, marker + "\\n    " + permissions, 1)
+              s = s.replace(marker, marker + chr(10) + "    " + permissions, 1)
           p.write_text(s)
           PY
 
       - name: Configure permanent release signing
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$ANDROID_KEYSTORE_BASE64"
@@ -100,17 +100,16 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/study-assistant-release.jks"
           test -s "$RUNNER_TEMP/study-assistant-release.jks"
           chmod 600 "$RUNNER_TEMP/study-assistant-release.jks"
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/study-assistant-release.jks"
           python3 - <<'PY'
           from pathlib import Path
           import re
           p = Path("android/app/build.gradle")
           s = p.read_text()
 
-          def block_bounds(text, pattern, start=0):
-              match = re.search(pattern + r"\\s*\\{", text[start:])
+          def block_bounds(text, name, start=0):
+              match = re.search(re.escape(name) + r"\s*\{", text[start:])
               if not match:
-                  raise SystemExit(f"Could not find Gradle block: {pattern}")
+                  raise SystemExit(f"Could not find Gradle block: {name}")
               opening = start + match.end() - 1
               depth = 0
               for i in range(opening, len(text)):
@@ -120,17 +119,17 @@ jobs:
                       depth -= 1
                       if depth == 0:
                           return opening, i
-              raise SystemExit(f"Unclosed Gradle block: {pattern}")
+              raise SystemExit(f"Unclosed Gradle block: {name}")
 
-          android_open, android_close = block_bounds(s, r"android")
-          build_open, build_close = block_bounds(s, r"buildTypes", android_open)
+          android_open, android_close = block_bounds(s, "android")
+          build_open, build_close = block_bounds(s, "buildTypes", android_open)
           if build_close > android_close:
               raise SystemExit("buildTypes block is outside android block")
-          release_open, release_close = block_bounds(s, r"release", build_open)
+          release_open, release_close = block_bounds(s, "release", build_open)
           if release_close > build_close:
               raise SystemExit("release block is outside buildTypes")
           release_body = s[release_open + 1:release_close]
-          if re.search(r"signingConfig\\s+signingConfigs\\.release", release_body):
+          if re.search(r"signingConfig\s+signingConfigs\.release", release_body):
               raise SystemExit("Release signing configuration already exists; refusing duplicate edit")
 
           signing = '''signingConfigs {
@@ -144,20 +143,20 @@ jobs:
 
               '''
           s = s[:build_open] + signing + s[build_open:]
-          build_open, build_close = block_bounds(s, r"buildTypes", android_open)
-          release_open, release_close = block_bounds(s, r"release", build_open)
+          build_open, build_close = block_bounds(s, "buildTypes", android_open)
+          release_open, release_close = block_bounds(s, "release", build_open)
           insert_at = release_open + 1
-          s = s[:insert_at] + "\\n            signingConfig signingConfigs.release" + s[insert_at:]
+          s = s[:insert_at] + chr(10) + "            signingConfig signingConfigs.release" + s[insert_at:]
           p.write_text(s)
           PY
           echo "Release signing configuration prepared; keystore remains in runner temp storage."
 
       - name: Build signed release APK
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/study-assistant-release.jks
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PATH: ${ runner.temp }}/study-assistant-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           cd android
@@ -169,7 +168,9 @@ jobs:
           set -euo pipefail
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          apksigner verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature-check.txt"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature-check.txt"
           ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: *//Ip' "$RUNNER_TEMP/apk-signature-check.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           EXPECTED="a1b59189b32594ee3fe306ac1b7a5d200058a54faa5dfc6a1f505601ed63b69aa"
           if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
