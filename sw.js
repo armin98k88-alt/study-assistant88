@@ -1,11 +1,11 @@
 const CACHE_NAME = 'study-assistant-shell-v6';
-const CDN_CACHE = 'study-assistant-cdn-v2';
+const CDN_CACHE = 'study-assistant-cdn-v3';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css',
   'https://cdn.tailwindcss.com/3.4.17',
   'https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js',
-  'https://unpkg.com/lucide@0.468.0',
+  'https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js'
 ];
 self.addEventListener('install', event => {
