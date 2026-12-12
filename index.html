@@ -245,6 +245,18 @@
                 </div>
                 <div id="subject-analytics-list" class="mt-4 space-y-2 border-t border-slate-100 dark:border-slate-800 pt-3"></div>
             </div>
+
+            <div class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
+                <div class="flex items-center justify-between gap-3 mb-3">
+                    <h3 class="text-sm font-bold">نمودار مطالعه روزانه</h3>
+                    <input id="daily-study-date" type="date" onchange="updateDailyStudyChartDate(this.value)" class="max-w-[145px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                </div>
+                <p id="daily-study-date-label" class="text-xs text-slate-400 mb-3"></p>
+                <div id="daily-study-chart-wrap" class="h-56 w-full flex items-center justify-center">
+                    <canvas id="dailyStudyChart"></canvas>
+                </div>
+                <div id="daily-study-empty" class="hidden text-center text-sm text-slate-400 py-10">برای این روز مطالعه‌ای ثبت نشده است</div>
+            </div>
         </section>
 
         <!-- تب ۴: دستاوردها، دروس دلخواه و بکاپ -->
@@ -1555,6 +1567,8 @@
 
         let weeklyChartInstance = null;
         let subjectChartInstance = null;
+        let dailyStudyChartInstance = null;
+        let analyticsSelectedDateStr = null;
 
         function renderAnalyticsCharts() {
             if (typeof Chart === 'undefined') return;
@@ -1659,6 +1673,84 @@
                         </div>
                     </div>
                 `;
+            });
+            renderDailyStudyChart();
+        }
+
+
+        function updateDailyStudyChartDate(value) {
+            if (!value) return;
+            analyticsSelectedDateStr = value;
+            renderDailyStudyChart();
+        }
+
+        function renderDailyStudyChart() {
+            if (!analyticsSelectedDateStr) analyticsSelectedDateStr = selectedDateStr;
+            const dateInput = document.getElementById('daily-study-date');
+            const dateLabel = document.getElementById('daily-study-date-label');
+            const chartWrap = document.getElementById('daily-study-chart-wrap');
+            const emptyMessage = document.getElementById('daily-study-empty');
+            if (dateInput) dateInput.value = analyticsSelectedDateStr;
+
+            const dateParts = analyticsSelectedDateStr.split('-').map(Number);
+            const dateObject = new Date(dateParts[0], dateParts[1] - 1, dateParts[2], 12);
+            if (dateLabel) dateLabel.textContent = formatJalaliExact(dateObject);
+
+            const totalsBySubject = {};
+            (appState.tasksByDate[analyticsSelectedDateStr] || []).forEach(task => {
+                const minutes = getActualStudyMinutes(task);
+                if (!task.completed || minutes <= 0) return;
+                const subject = appState.subjects.find(item => item.id === task.subjectId);
+                if (!subject) return;
+                if (!totalsBySubject[subject.id]) {
+                    totalsBySubject[subject.id] = { name: subject.name, color: subject.color, minutes: 0 };
+                }
+                totalsBySubject[subject.id].minutes += minutes;
+            });
+
+            const dailyStats = Object.values(totalsBySubject).filter(item => item.minutes > 0);
+            const hasStudy = dailyStats.length > 0;
+            chartWrap.classList.toggle('hidden', !hasStudy);
+            emptyMessage.classList.toggle('hidden', hasStudy);
+
+            if (dailyStudyChartInstance) {
+                dailyStudyChartInstance.destroy();
+                dailyStudyChartInstance = null;
+            }
+            if (!hasStudy || typeof Chart === 'undefined') return;
+
+            const isDark = appState.theme === 'dark';
+            const textColor = isDark ? '#cbd5e1' : '#475569';
+            dailyStudyChartInstance = new Chart(document.getElementById('dailyStudyChart').getContext('2d'), {
+                type: 'pie',
+                data: {
+                    labels: dailyStats.map(item => item.name),
+                    datasets: [{
+                        data: dailyStats.map(item => item.minutes),
+                        backgroundColor: dailyStats.map(item => item.color),
+                        borderColor: isDark ? '#1e293b' : '#ffffff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: textColor, font: { family: 'Vazirmatn', size: 11 }, padding: 14 }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: context => {
+                                    const total = context.dataset.data.reduce((sum, value) => sum + value, 0);
+                                    const percent = total ? Math.round(context.parsed / total * 100) : 0;
+                                    return ` ${context.label}: ${toPersianNum(context.parsed)} دقیقه (${toPersianNum(percent)}٪)`;
+                                }
+                            }
+                        }
+                    }
+                }
             });
         }
 
