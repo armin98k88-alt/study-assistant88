@@ -136,6 +136,18 @@
                 </div>
             </div>
 
+            <!-- کارت شمارش معکوس امتحان‌ها - نسخه ۳ -->
+            <section class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-9 h-9 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0"><i data-lucide="calendar-clock" class="w-5 h-5"></i></span>
+                        <div class="min-w-0"><h2 class="text-sm font-extrabold">شمارش معکوس امتحان‌ها</h2><p id="exam-count-label" class="text-[10px] text-slate-400 mt-0.5">هنوز امتحانی ثبت نشده است</p></div>
+                    </div>
+                    <button onclick="openExamModal()" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-2.5 rounded-xl shadow-sm shrink-0 active:scale-95 transition"><i data-lucide="plus" class="w-4 h-4"></i><span>افزودن امتحان</span></button>
+                </div>
+                <div id="exam-countdown-list" class="space-y-2"><div class="text-center text-xs text-slate-400 py-3">هنوز امتحانی ثبت نکرده‌ای.</div></div>
+            </section>
+
             <div class="bg-white dark:bg-surface-cardDark p-3 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
                 <div class="flex items-center justify-between mb-2 px-1 gap-1">
                     <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">برنامه هفتگی</span>
@@ -349,6 +361,19 @@
         </div>
     </nav>
 
+    <!-- مودال ثبت و ویرایش امتحان -->
+    <div id="exam-modal" class="fixed inset-0 z-[55] hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between"><h3 id="exam-modal-title" class="text-base font-extrabold">افزودن امتحان</h3><button onclick="closeExamModal()" class="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500" aria-label="بستن"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+            <div class="space-y-3.5">
+                <div><label for="exam-title-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">عنوان امتحان</label><input id="exam-title-input" type="text" maxlength="100" placeholder="مثلاً: امتحان نوبت اول" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                <div><label for="exam-subject-select" class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">درس</label><select id="exam-subject-select" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></select></div>
+                <div><label for="exam-date-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">تاریخ امتحان</label><input id="exam-date-input" type="date" onchange="updateExamDateLabel()" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-3 text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500" dir="ltr"><p id="exam-date-jalali" class="text-[11px] text-indigo-600 dark:text-indigo-400 mt-1"></p></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5"><button onclick="closeExamModal()" class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold py-3 rounded-2xl text-sm">انصراف</button><button onclick="saveExam()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-2xl text-sm">ذخیره امتحان</button></div>
+        </div>
+    </div>
+
     <!-- مودال ۱: افزودن برنامه درسی با امکان نوشتن اسم درس دلخواه -->
     <div id="task-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
         <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800">
@@ -506,7 +531,8 @@
                 { id: 'sub-3', name: 'علوم / فیزیک', color: '#f59e0b' },
                 { id: 'sub-4', name: 'زبان انگلیسی', color: '#ec4899' }
             ],
-            tasksByDate: {}
+            tasksByDate: {},
+            exams: []
         };
 
         function normalizeAppState(raw) {
@@ -526,7 +552,8 @@
                     }));
                 });
             }
-            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate };
+            const exams = Array.isArray(safe.exams) ? safe.exams.filter(x => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x.id) && typeof x.title === 'string' && x.title.trim() && typeof x.subjectId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Number.isFinite(Date.parse(x.date + 'T12:00:00'))).slice(0, 200).map(x => ({ id: x.id, title: x.title.trim().slice(0, 100), subjectId: x.subjectId.slice(0, 80), date: x.date })) : [];
+            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate, exams };
         }
         let appState;
         try { appState = normalizeAppState(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')); }
@@ -902,12 +929,121 @@
             updateHeaderDates();
             renderWeekStrip();
             renderTasksForSelectedDate();
+            renderExamCountdowns();
             populateSubjectDropdowns();
             renderSubjectsTags();
             updateGamificationUI();
             setRandomQuote();
             startAlarmWatcher();
             queueNativeStudyAlarmSync();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+
+        let editingExamId = null;
+
+        function populateExamSubjectDropdown() {
+            const select = document.getElementById('exam-subject-select');
+            select.innerHTML = appState.subjects.map(subject => '<option value="' + escapeHTML(subject.id) + '">' + escapeHTML(subject.name) + '</option>').join('');
+        }
+
+        function openExamModal(examId = null) {
+            editingExamId = examId;
+            populateExamSubjectDropdown();
+            const exam = examId ? appState.exams.find(item => item.id === examId) : null;
+            document.getElementById('exam-modal-title').textContent = exam ? 'ویرایش امتحان' : 'افزودن امتحان';
+            document.getElementById('exam-title-input').value = exam ? exam.title : '';
+            document.getElementById('exam-subject-select').value = exam ? exam.subjectId : (appState.subjects[0]?.id || '');
+            document.getElementById('exam-date-input').value = exam ? exam.date : getTodayDateStr();
+            updateExamDateLabel();
+            document.getElementById('exam-modal').classList.remove('hidden');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function closeExamModal() {
+            document.getElementById('exam-modal').classList.add('hidden');
+            editingExamId = null;
+        }
+
+        function updateExamDateLabel() {
+            const value = document.getElementById('exam-date-input').value;
+            const label = document.getElementById('exam-date-jalali');
+            if (!label) return;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { label.textContent = ''; return; }
+            const date = new Date(value + 'T12:00:00');
+            label.textContent = Number.isNaN(date.getTime()) ? '' : 'تاریخ شمسی: ' + formatJalaliShort(date);
+        }
+
+        function isValidExamDate(value) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+            const date = new Date(value + 'T12:00:00');
+            return Number.isFinite(date.getTime()) && date.getFullYear() === Number(value.slice(0, 4))
+                && date.getMonth() + 1 === Number(value.slice(5, 7)) && date.getDate() === Number(value.slice(8, 10));
+        }
+
+        function saveExam() {
+            const title = document.getElementById('exam-title-input').value.trim();
+            const subjectId = document.getElementById('exam-subject-select').value;
+            const date = document.getElementById('exam-date-input').value;
+            if (!title || title.length > 100) { showToast('عنوان امتحان را وارد کن.'); return; }
+            if (!appState.subjects.some(subject => subject.id === subjectId)) { showToast('لطفاً یک درس معتبر انتخاب کن.'); return; }
+            if (!isValidExamDate(date)) { showToast('تاریخ امتحان معتبر نیست.'); return; }
+            const previousExams = appState.exams.slice();
+            if (editingExamId) {
+                const index = appState.exams.findIndex(item => item.id === editingExamId);
+                if (index < 0) { showToast('امتحان موردنظر پیدا نشد.'); return; }
+                appState.exams[index] = { ...appState.exams[index], title, subjectId, date };
+            } else {
+                if (appState.exams.length >= 200) { showToast('حداکثر ۲۰۰ امتحان قابل ثبت است.'); return; }
+                appState.exams.push({ id: 'exam-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), title, subjectId, date });
+            }
+            if (!persistData()) { appState.exams = previousExams; return; }
+            closeExamModal();
+            renderExamCountdowns();
+            showToast('اطلاعات امتحان ذخیره شد.');
+        }
+
+        function deleteExam(examId) {
+            const previousExams = appState.exams.slice();
+            appState.exams = appState.exams.filter(item => item.id !== examId);
+            if (appState.exams.length === previousExams.length) return;
+            if (!persistData()) { appState.exams = previousExams; return; }
+            renderExamCountdowns();
+            showToast('امتحان حذف شد.');
+        }
+
+        function renderExamCountdowns() {
+            const container = document.getElementById('exam-countdown-list');
+            const countLabel = document.getElementById('exam-count-label');
+            if (!container || !countLabel) return;
+            const exams = (appState.exams || []).slice().sort((a, b) => {
+                const today = getTodayDateStr();
+                const aPast = a.date < today, bPast = b.date < today;
+                if (aPast !== bPast) return aPast ? 1 : -1;
+                return aPast ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
+            });
+            countLabel.textContent = exams.length ? toPersianNum(exams.length) + ' امتحان ثبت شده' : 'هنوز امتحانی ثبت نشده است';
+            if (!exams.length) {
+                container.innerHTML = '<div class="text-center text-xs text-slate-400 py-3">هنوز امتحانی ثبت نکرده‌ای.</div>';
+                return;
+            }
+            const today = getTodayDateStr();
+            container.innerHTML = exams.map(exam => {
+                const subject = appState.subjects.find(item => item.id === exam.subjectId);
+                const days = Math.round((new Date(exam.date + 'T12:00:00') - new Date(today + 'T12:00:00')) / 86400000);
+                let statusText = '', badgeClass = '';
+                if (days < 0) { statusText = 'گذشته'; badgeClass = 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'; }
+                else if (days === 0) { statusText = 'امروز'; badgeClass = 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'; }
+                else if (days === 1) { statusText = 'فردا'; badgeClass = 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'; }
+                else { statusText = toPersianNum(days) + ' روز مانده'; badgeClass = 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'; }
+                const dateLabel = formatJalaliShort(new Date(exam.date + 'T12:00:00'));
+                return '<article class="flex items-center gap-3 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">' +
+                    '<div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-1.5"><span class="text-sm font-bold truncate">' + escapeHTML(exam.title) + '</span>' +
+                    '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-lg ' + badgeClass + '">' + statusText + '</span></div>' +
+                    '<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">' + escapeHTML(subject?.name || 'درس حذف‌شده') + ' · ' + escapeHTML(dateLabel) + '</p></div>' +
+                    '<div class="flex items-center gap-0.5 shrink-0"><button onclick="openExamModal(\'' + escapeHTML(exam.id) + '\')" class="p-2 text-slate-400 hover:text-indigo-500 rounded-xl" title="ویرایش امتحان" aria-label="ویرایش امتحان"><i data-lucide="edit-3" class="w-4 h-4"></i></button>' +
+                    '<button onclick="deleteExam(\'' + escapeHTML(exam.id) + '\')" class="p-2 text-slate-400 hover:text-rose-500 rounded-xl" title="حذف امتحان" aria-label="حذف امتحان"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div></article>';
+            }).join('');
             if (typeof lucide !== 'undefined') lucide.createIcons();
         }
 
@@ -1847,7 +1983,7 @@
             const onlyKeys = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
             const isNumberInRange = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
             if (!isObject(data)) return 'ساختار فایل بکاپ معتبر نیست';
-            if (!onlyKeys(data, ['theme', 'points', 'subjects', 'tasksByDate'])) return 'این بکاپ شامل فیلدهای ناشناخته است؛ برای جلوگیری از حذف اطلاعات، بازیابی متوقف شد';
+            if (!onlyKeys(data, ['theme', 'points', 'subjects', 'tasksByDate', 'exams'])) return 'این بکاپ شامل فیلدهای ناشناخته است؛ برای جلوگیری از حذف اطلاعات، بازیابی متوقف شد';
             if (!Array.isArray(data.subjects) || data.subjects.length < 1 || data.subjects.length > 100) return 'فهرست درس‌های بکاپ معتبر نیست';
             if (!isObject(data.tasksByDate)) return 'ساختار برنامه‌های روزانه معتبر نیست';
             if (data.theme !== undefined && !['light', 'dark'].includes(data.theme)) return 'تنظیم پوسته در بکاپ معتبر نیست';
@@ -1860,6 +1996,19 @@
                 if (typeof subject.name !== 'string' || !subject.name.trim() || subject.name.length > 80) return 'نام یکی از درس‌ها نامعتبر است';
                 if (subject.color !== undefined && (typeof subject.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(subject.color))) return 'رنگ یکی از درس‌ها نامعتبر است';
                 subjectIds.add(subject.id);
+            }
+
+            if (data.exams !== undefined) {
+                if (!Array.isArray(data.exams) || data.exams.length > 200) return 'فهرست امتحان‌های بکاپ معتبر نیست';
+                const examIds = new Set();
+                for (const exam of data.exams) {
+                    if (!isObject(exam) || !onlyKeys(exam, ['id', 'title', 'subjectId', 'date'])) return 'ساختار یکی از امتحان‌های بکاپ نامعتبر است';
+                    if (typeof exam.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(exam.id) || examIds.has(exam.id)) return 'شناسه امتحان‌ها نامعتبر یا تکراری است';
+                    if (typeof exam.title !== 'string' || !exam.title.trim() || exam.title.length > 100) return 'عنوان یکی از امتحان‌ها نامعتبر است';
+                    if (typeof exam.subjectId !== 'string' || exam.subjectId.length > 80 || !subjectIds.has(exam.subjectId)) return 'درس یکی از امتحان‌ها در بکاپ معتبر نیست';
+                    if (typeof exam.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(exam.date) || !Number.isFinite(Date.parse(exam.date + 'T00:00:00Z')) || new Date(exam.date + 'T00:00:00Z').toISOString().slice(0, 10) !== exam.date) return 'تاریخ یکی از امتحان‌ها نامعتبر است';
+                    examIds.add(exam.id);
+                }
             }
 
             const allowedTaskKeys = ['id', 'subjectId', 'topic', 'startTime', 'endTime', 'duration', 'actualDuration', 'completed', 'testTotal', 'testCorrect', 'testWrong', 'testPercent'];
