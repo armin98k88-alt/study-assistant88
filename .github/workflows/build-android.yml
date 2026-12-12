@@ -79,21 +79,109 @@ jobs:
               <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'''
           if "android.permission.POST_NOTIFICATIONS" not in s:
-              s = s.replace(marker, marker + "\n    " + permissions, 1)
+              if marker not in s:
+                  raise SystemExit("Android manifest marker not found")
+              s = s.replace(marker, marker + "\\n    " + permissions, 1)
           p.write_text(s)
           PY
 
-      - name: Build debug APK
+      - name: Configure permanent release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/study-assistant-release.jks"
+          test -s "$RUNNER_TEMP/study-assistant-release.jks"
+          chmod 600 "$RUNNER_TEMP/study-assistant-release.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/study-assistant-release.jks"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+
+          def block_bounds(text, pattern, start=0):
+              match = re.search(pattern + r"\\s*\\{", text[start:])
+              if not match:
+                  raise SystemExit(f"Could not find Gradle block: {pattern}")
+              opening = start + match.end() - 1
+              depth = 0
+              for i in range(opening, len(text)):
+                  if text[i] == "{":
+                      depth += 1
+                  elif text[i] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          return opening, i
+              raise SystemExit(f"Unclosed Gradle block: {pattern}")
+
+          android_open, android_close = block_bounds(s, r"android")
+          build_open, build_close = block_bounds(s, r"buildTypes", android_open)
+          if build_close > android_close:
+              raise SystemExit("buildTypes block is outside android block")
+          release_open, release_close = block_bounds(s, r"release", build_open)
+          if release_close > build_close:
+              raise SystemExit("release block is outside buildTypes")
+          release_body = s[release_open + 1:release_close]
+          if re.search(r"signingConfig\\s+signingConfigs\\.release", release_body):
+              raise SystemExit("Release signing configuration already exists; refusing duplicate edit")
+
+          signing = '''signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+              '''
+          s = s[:build_open] + signing + s[build_open:]
+          build_open, build_close = block_bounds(s, r"buildTypes", android_open)
+          release_open, release_close = block_bounds(s, r"release", build_open)
+          insert_at = release_open + 1
+          s = s[:insert_at] + "\\n            signingConfig signingConfigs.release" + s[insert_at:]
+          p.write_text(s)
+          PY
+          echo "Release signing configuration prepared; keystore remains in runner temp storage."
+
+      - name: Build signed release APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/study-assistant-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --no-daemon assembleRelease
 
-      - name: Upload APK
+      - name: Verify APK signature and certificate
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          apksigner verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature-check.txt"
+          ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: *//Ip' "$RUNNER_TEMP/apk-signature-check.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED="a1b59189b32594ee3fe306ac1b7a5d200058a54faa5dfc6a1f505601ed63b69aa"
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "APK certificate fingerprint does not match the saved release key."
+            exit 1
+          fi
+          echo "APK signature verified and certificate fingerprint matches the release key."
+
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: study-assistant-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: study-assistant-android-release-signed
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
-
