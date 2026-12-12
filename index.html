@@ -1842,27 +1842,91 @@
             showToast('فایل بکاپ در پوشه Downloads گوشی ذخیره شد');
         }
 
+        function validateBackupData(data) {
+            const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+            const onlyKeys = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
+            const isNumberInRange = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+            if (!isObject(data)) return 'ساختار فایل بکاپ معتبر نیست';
+            if (!onlyKeys(data, ['theme', 'points', 'subjects', 'tasksByDate'])) return 'این بکاپ شامل فیلدهای ناشناخته است؛ برای جلوگیری از حذف اطلاعات، بازیابی متوقف شد';
+            if (!Array.isArray(data.subjects) || data.subjects.length < 1 || data.subjects.length > 100) return 'فهرست درس‌های بکاپ معتبر نیست';
+            if (!isObject(data.tasksByDate)) return 'ساختار برنامه‌های روزانه معتبر نیست';
+            if (data.theme !== undefined && !['light', 'dark'].includes(data.theme)) return 'تنظیم پوسته در بکاپ معتبر نیست';
+            if (data.points !== undefined && !isNumberInRange(data.points, 0, 1000000000)) return 'امتیازهای بکاپ معتبر نیست';
+
+            const subjectIds = new Set();
+            for (const subject of data.subjects) {
+                if (!isObject(subject) || !onlyKeys(subject, ['id', 'name', 'color'])) return 'یکی از درس‌های بکاپ ساختار ناشناخته دارد';
+                if (typeof subject.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(subject.id) || subjectIds.has(subject.id)) return 'شناسه درس‌ها نامعتبر یا تکراری است';
+                if (typeof subject.name !== 'string' || !subject.name.trim() || subject.name.length > 80) return 'نام یکی از درس‌ها نامعتبر است';
+                if (subject.color !== undefined && (typeof subject.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(subject.color))) return 'رنگ یکی از درس‌ها نامعتبر است';
+                subjectIds.add(subject.id);
+            }
+
+            const allowedTaskKeys = ['id', 'subjectId', 'topic', 'startTime', 'endTime', 'duration', 'actualDuration', 'completed', 'testTotal', 'testCorrect', 'testWrong', 'testPercent'];
+            let totalTasks = 0;
+            for (const [date, tasks] of Object.entries(data.tasksByDate)) {
+                if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) || new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) return 'یکی از تاریخ‌های برنامه در بکاپ نامعتبر است';
+                if (!Array.isArray(tasks)) return 'ساختار برنامه‌های یکی از روزها معتبر نیست';
+                totalTasks += tasks.length;
+                if (totalTasks > 10000) return 'تعداد برنامه‌های بکاپ بیش از حد مجاز است';
+                for (const task of tasks) {
+                    if (!isObject(task) || !onlyKeys(task, allowedTaskKeys)) return 'یکی از برنامه‌ها فیلد ناشناخته دارد؛ برای جلوگیری از حذف اطلاعات، بازیابی متوقف شد';
+                    if (typeof task.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(task.id)) return 'شناسه یکی از برنامه‌ها نامعتبر است';
+                    if (task.subjectId !== undefined && (typeof task.subjectId !== 'string' || task.subjectId.length > 80)) return 'شناسه درس در یکی از برنامه‌ها نامعتبر است';
+                    if (task.topic !== undefined && (typeof task.topic !== 'string' || task.topic.length > 200)) return 'عنوان یکی از برنامه‌ها نامعتبر است';
+                    for (const key of ['startTime', 'endTime']) {
+                        if (task[key] !== undefined && (typeof task[key] !== 'string' || (task[key] !== '' && !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(task[key])))) return 'زمان یکی از برنامه‌ها نامعتبر است';
+                    }
+                    if (task.duration !== undefined && !isNumberInRange(task.duration, 0, 1440)) return 'مدت یکی از برنامه‌ها نامعتبر است';
+                    if (task.actualDuration !== undefined && task.actualDuration !== null && !isNumberInRange(task.actualDuration, 0, 1440)) return 'مدت واقعی یکی از برنامه‌ها نامعتبر است';
+                    if (task.completed !== undefined && typeof task.completed !== 'boolean') return 'وضعیت تکمیل یکی از برنامه‌ها نامعتبر است';
+                    for (const key of ['testTotal', 'testCorrect', 'testWrong']) {
+                        if (task[key] !== undefined && (!Number.isInteger(task[key]) || task[key] < 0 || task[key] > 100000)) return 'آمار آزمون یکی از برنامه‌ها نامعتبر است';
+                    }
+                    if (task.testPercent !== undefined && !isNumberInRange(task.testPercent, -33, 100)) return 'درصد آزمون یکی از برنامه‌ها نامعتبر است';
+                }
+            }
+            return null;
+        }
+
         function importDataBackup(event) {
-            const file = event.target.files[0];
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
             if (!file) return;
+            if (file.size > 10 * 1024 * 1024) {
+                showToast('حجم فایل بکاپ بیش از ۱۰ مگابایت است');
+                return;
+            }
             const reader = new FileReader();
             reader.onload = function(e) {
                 try {
-                    const imported = JSON.parse(e.target.result);
-                    if (imported && Array.isArray(imported.subjects) && imported.tasksByDate && typeof imported.tasksByDate === 'object' && !Array.isArray(imported.tasksByDate)) {
-                        appState = normalizeAppState(imported);
-                        persistData();
-                        initApp();
-                        showToast('اطلاعات با موفقیت بازیابی شد!');
-                    } else {
-                        showToast('فایل انتخاب شده معتبر نیست');
+                    if (typeof e.target.result !== 'string') {
+                        showToast('محتوای فایل بکاپ قابل خواندن نیست');
+                        return;
                     }
+                    const imported = JSON.parse(e.target.result);
+                    const validationError = validateBackupData(imported);
+                    if (validationError) {
+                        showToast(validationError);
+                        return;
+                    }
+                    const previousState = appState;
+                    appState = normalizeAppState(imported);
+                    if (!persistData()) {
+                        appState = previousState;
+                        return;
+                    }
+                    initApp();
+                    showToast('اطلاعات با موفقیت بازیابی شد!');
                 } catch (err) {
-                    showToast('خطا در خواندن فایل بکاپ');
+                    console.error('Backup import failed:', err);
+                    showToast('خطا در خواندن یا بازیابی فایل بکاپ');
                 }
             };
+            reader.onerror = function() {
+                showToast('خواندن فایل بکاپ ناموفق بود');
+            };
             reader.readAsText(file);
-            event.target.value = '';
         }
 
         function switchTab(tabName) {
