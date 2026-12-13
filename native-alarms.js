@@ -14,7 +14,7 @@
     const channel = (channels?.channels || []).find(item => item.id === CHANNEL_ID);
     return { available:true, displayPermission:display?.display || 'prompt',
       exactPermission:exact?.exact_alarm || 'denied', exactAllowed:exact?.exact_alarm === 'granted',
-      notificationsEnabled:typeof enabled?.enabled === 'boolean' ? enabled.enabled : null,
+      notificationsEnabled:typeof enabled?.value === 'boolean' ? enabled.value : null,
       channelImportance:Number.isFinite(channel?.importance) ? channel.importance : null, channelId:CHANNEL_ID };
   }
   async function requestPermissions() {
@@ -36,14 +36,18 @@
     const plugin = getPlugin();
     if (!plugin) return {available:false};
     let previousIds=[];
-    try { previousIds=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); if(!Array.isArray(previousIds)) previousIds=[]; }
-    catch (_) { previousIds=[]; }
+    try {
+      const current = JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');
+      const legacy = JSON.parse(localStorage.getItem('study_assistant_native_alarm_ids_v1')||'[]');
+      previousIds = [...new Set([...(Array.isArray(current)?current:[]), ...(Array.isArray(legacy)?legacy:[])])];
+    } catch (_) { previousIds=[]; }
     const status=await getStatus();
     if(status.displayPermission!=='granted'||status.notificationsEnabled===false)
       return {permissionDenied:status.displayPermission!=='granted',notificationsDisabled:status.notificationsEnabled===false,scheduled:0,...status};
     if(!notifications.length) {
       if(previousIds.length) await plugin.cancel({notifications:previousIds.map(id=>({id}))});
       localStorage.setItem(STORAGE_KEY,'[]');
+      localStorage.setItem('study_assistant_native_alarm_ids_v1','[]');
       return {scheduled:0,exactAlarm:status.exactAllowed,pendingCount:0};
     }
     await createStudyChannel(plugin);
@@ -51,9 +55,10 @@
       .slice(0,450).map(item=>({...item,channelId:CHANNEL_ID,isExactNotification:status.exactAllowed,foreground:false}));
     const result=await plugin.schedule({notifications:safe});
     const ids=safe.map(item=>item.id), keep=new Set(ids);
-    const obsolete=previousIds.filter(id=>!keep.has(id));
-    if(obsolete.length) await plugin.cancel({notifications:obsolete.map(id=>({id}))});
+    const cleanupIds = [...new Set([...previousIds.filter(id=>!keep.has(id)), ...ids.filter(id=>previousIds.includes(id))])];
+    if(cleanupIds.length) await plugin.cancel({notifications:cleanupIds.map(id=>({id}))});
     localStorage.setItem(STORAGE_KEY,JSON.stringify(ids));
+    localStorage.setItem('study_assistant_native_alarm_ids_v1','[]');
     let pendingCount=ids.length;
     try { const pending=await plugin.getPending(); if(Array.isArray(pending?.notifications)) pendingCount=pending.notifications.length; } catch (_) {}
     return {scheduled:ids.length,pendingCount,exactAlarm:status.exactAllowed,truncated:notifications.length>ids.length,warning:result?.warning||null};
