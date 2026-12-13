@@ -43,7 +43,11 @@
       console.warn('Notification channel setup:', error);
     }
 
-    const safeNotifications = notifications.slice(0, 450).map(item => ({
+    const safeNotifications = notifications
+      .slice()
+      .sort((a, b) => a.schedule.at.getTime() - b.schedule.at.getTime())
+      .slice(0, 450)
+      .map(item => ({
       ...item,
       isExactNotification: true,
       isExactMandatory: true,
