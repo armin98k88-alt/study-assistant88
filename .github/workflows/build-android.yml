@@ -5,7 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - version-3-development
+      - notification-reliability-v36
     paths:
       - 'index.html'
       - 'native-alarms.js'
@@ -17,6 +19,7 @@ on:
       - 'capacitor.config.json'
       - 'src/**'
       - 'android-custom/**'
+      - 'tests/**'
       - '.github/workflows/build-android.yml'
 
 permissions:
@@ -78,7 +81,7 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
-      - name: Install native PNG saver plugin
+      - name: Install native Android helper plugins
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -92,28 +95,35 @@ jobs:
           if not match:
               raise SystemExit("MainActivity package declaration not found")
           package = match.group(1)
-          plugin_source = Path("android-custom/StudyFileSaverPlugin.java").read_text()
-          plugin_source = re.sub(r"^package\s+[A-Za-z0-9_.]+;", "package " + package + ";", plugin_source, count=1, flags=re.M)
-          main.write_text(text)
-          (main.parent / "StudyFileSaverPlugin.java").write_text(plugin_source)
-          if "registerPlugin(StudyFileSaverPlugin.class)" not in text:
-              text = text.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport android.os.Bundle;")
-              text = text.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(StudyFileSaverPlugin.class);\n        super.onCreate(savedInstanceState);\n    }")
+          plugin_names = ["StudyFileSaverPlugin", "StudyAlarmSettingsPlugin"]
+          for plugin_name in plugin_names:
+              plugin_source = Path(f"android-custom/{plugin_name}.java").read_text()
+              plugin_source = re.sub(r"^package\s+[A-Za-z0-9_.]+;", "package " + package + ";", plugin_source, count=1, flags=re.M)
+              (main.parent / f"{plugin_name}.java").write_text(plugin_source)
+          missing = [name for name in plugin_names if f"registerPlugin({name}.class)" not in text]
+          if missing:
+              if "import android.os.Bundle;" not in text:
+                  text = text.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport android.os.Bundle;")
+              registrations = "\n".join(f"        registerPlugin({name}.class);" for name in missing)
+              class_marker = "public class MainActivity extends BridgeActivity {"
+              if class_marker not in text:
+                  raise SystemExit("MainActivity class declaration not found")
+              text = text.replace(class_marker, class_marker + "\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n" + registrations + "\n        super.onCreate(savedInstanceState);\n    }", 1)
               main.write_text(text)
           PY
 
       - name: Sync Capacitor plugins
         run: npx cap sync android
 
-      - name: Set Android app version 3.5
+      - name: Set Android app version 3.6
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 4', s, count=1)
-          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "3.5"', s, count=1)
+          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 5', s, count=1)
+          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "3.6"', s, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not safely set Android versionCode/versionName")
           p.write_text(s)
