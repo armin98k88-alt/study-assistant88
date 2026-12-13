@@ -981,6 +981,14 @@
                 && date.getMonth() + 1 === Number(value.slice(5, 7)) && date.getDate() === Number(value.slice(8, 10));
         }
 
+        // Convert a YYYY-MM-DD calendar date to a UTC day index.
+        // This prevents daylight-saving transitions from shifting countdowns.
+        function calendarDayIndex(value) {
+            const parts = String(value || '').split('-').map(Number);
+            if (parts.length !== 3 || !parts.every(Number.isFinite)) return NaN;
+            return Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+        }
+
         function saveExam() {
             const title = document.getElementById('exam-title-input').value.trim();
             const subjectId = document.getElementById('exam-subject-select').value;
@@ -1030,7 +1038,7 @@
             const today = getTodayDateStr();
             container.innerHTML = exams.map(exam => {
                 const subject = appState.subjects.find(item => item.id === exam.subjectId);
-                const days = Math.round((new Date(exam.date + 'T12:00:00') - new Date(today + 'T12:00:00')) / 86400000);
+                const days = calendarDayIndex(exam.date) - calendarDayIndex(today);
                 let statusText = '', badgeClass = '';
                 if (days < 0) { statusText = 'گذشته'; badgeClass = 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'; }
                 else if (days === 0) { statusText = 'امروز'; badgeClass = 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'; }
@@ -1959,9 +1967,12 @@
             appState.subjects = appState.subjects.filter(s => s.id !== id);
             // Preserve history while detaching deleted subject references.
             Object.values(appState.tasksByDate).forEach(list => list.forEach(task => { if (task.subjectId === id) task.subjectId = ''; }));
+            // Keep related exams intact; show their subject as deleted rather than losing the exam.
+            (appState.exams || []).forEach(exam => { if (exam.subjectId === id) exam.subjectId = ''; });
             persistData();
             populateSubjectDropdowns();
             renderSubjectsTags();
+            renderExamCountdowns();
         }
 
         function exportDataBackup() {
@@ -2005,7 +2016,7 @@
                     if (!isObject(exam) || !onlyKeys(exam, ['id', 'title', 'subjectId', 'date'])) return 'ساختار یکی از امتحان‌های بکاپ نامعتبر است';
                     if (typeof exam.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(exam.id) || examIds.has(exam.id)) return 'شناسه امتحان‌ها نامعتبر یا تکراری است';
                     if (typeof exam.title !== 'string' || !exam.title.trim() || exam.title.length > 100) return 'عنوان یکی از امتحان‌ها نامعتبر است';
-                    if (typeof exam.subjectId !== 'string' || exam.subjectId.length > 80 || !subjectIds.has(exam.subjectId)) return 'درس یکی از امتحان‌ها در بکاپ معتبر نیست';
+                    if (typeof exam.subjectId !== 'string' || exam.subjectId.length > 80 || (exam.subjectId !== '' && !subjectIds.has(exam.subjectId))) return 'درس یکی از امتحان‌ها در بکاپ معتبر نیست';
                     if (typeof exam.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(exam.date) || !Number.isFinite(Date.parse(exam.date + 'T00:00:00Z')) || new Date(exam.date + 'T00:00:00Z').toISOString().slice(0, 10) !== exam.date) return 'تاریخ یکی از امتحان‌ها نامعتبر است';
                     examIds.add(exam.id);
                 }
