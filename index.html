@@ -80,6 +80,14 @@
             from { opacity: 0; transform: translateY(6px); }
             to { opacity: 1; transform: translateY(0); }
         }
+        .breathing-orb {
+            transition-property: transform, background-color;
+            transition-timing-function: ease-in-out;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .breathing-orb { transition-duration: 0.01ms !important; }
+            .animate-drawer { animation: none !important; }
+        }
         .progress-ring__circle {
             transition: stroke-dashoffset 0.35s;
             transform: rotate(-90deg);
@@ -111,6 +119,9 @@
                     <i data-lucide="flame" class="w-4 h-4 text-amber-500 fill-amber-500"></i>
                     <span id="header-points" class="text-sm font-bold text-amber-700 dark:text-amber-300">۰</span>
                 </div>
+                <button onclick="openToolsDrawer()" class="p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 transition shrink-0" aria-label="برنامه مدرسه و ابزارها" title="برنامه مدرسه و ابزارها">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                </button>
                 <button onclick="toggleTheme()" class="p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" aria-label="تغییر تم">
                     <i id="theme-icon" data-lucide="moon" class="w-5 h-5"></i>
                 </button>
@@ -540,6 +551,77 @@
         </div>
     </div>
 
+    <!-- منوی ابزارها: برنامه مدرسه و تمرین تنفس -->
+    <div id="tools-drawer-backdrop" onclick="closeToolsDrawerOnBackdrop(event)" class="fixed inset-0 z-[55] hidden bg-slate-950/60 backdrop-blur-sm flex items-end justify-center" aria-hidden="true">
+        <section id="tools-drawer" role="dialog" aria-modal="true" aria-labelledby="tools-drawer-title" class="bg-white dark:bg-slate-900 w-full max-w-lg h-[68vh] min-h-[430px] max-h-[88vh] rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden animate-drawer">
+            <div class="pt-2.5 pb-3 px-5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+                <div class="w-10 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-3"></div>
+                <div class="flex items-center justify-between">
+                    <h2 id="tools-drawer-title" class="text-sm font-extrabold">🧰 ابزارهای دانش‌آموز</h2>
+                    <button type="button" onclick="closeToolsDrawer()" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500" aria-label="بستن منو">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl mt-3">
+                    <button type="button" onclick="switchDrawerFeature('school')" id="drawer-tab-school" class="py-2 px-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">🎒 برنامه مدرسه</button>
+                    <button type="button" onclick="switchDrawerFeature('breathe')" id="drawer-tab-breathe" class="py-2 px-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 transition">🧘 تنفس و تمرکز</button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 space-y-4">
+                <div id="drawer-feature-school" class="space-y-3.5">
+                    <div class="bg-gradient-to-l from-indigo-600 to-blue-600 text-white p-3.5 rounded-2xl shadow-md space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-[10px] opacity-80">چک‌لیست کیف برای روز مدرسه بعدی</p>
+                                <h3 id="tomorrow-school-title" class="text-xs font-extrabold mt-1">کیف مدرسه</h3>
+                            </div>
+                            <label class="flex items-center gap-1.5 bg-white/15 px-2.5 py-1.5 rounded-xl shrink-0">
+                                <span class="text-[10px]">یادآور شبانه</span>
+                                <input id="school-reminder-time" type="time" value="22:00" onchange="updateSchoolReminderTime()" class="bg-transparent text-xs font-bold text-white outline-none w-[5.2rem]" dir="ltr" aria-label="ساعت یادآور آماده‌کردن کیف">
+                            </label>
+                        </div>
+                        <div id="tomorrow-bag-checklist" class="space-y-1.5 bg-black/15 p-2.5 rounded-xl text-xs"></div>
+                        <button type="button" onclick="addTomorrowSchoolSubjectsToStudyPlan()" class="w-full bg-white text-indigo-700 hover:bg-indigo-50 font-bold text-[11px] py-2.5 rounded-xl transition shadow-sm">
+                            ✨ افزودن آمادگی درس‌های فردا به برنامه مطالعه امروز
+                        </button>
+                        <p class="text-[10px] leading-relaxed opacity-80">اعلان شبانه در اندروید از طریق اعلان سیستم زمان‌بندی می‌شود؛ برای دریافت آن، مجوز اعلان‌ها باید فعال باشد.</p>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-2 gap-2">
+                            <span class="text-xs font-bold text-slate-600 dark:text-slate-300">برنامه زنگ‌های مدرسه</span>
+                            <span class="text-[10px] text-slate-400">شنبه تا چهارشنبه</span>
+                        </div>
+                        <div id="school-days-pills" class="grid grid-cols-5 gap-1.5"></div>
+                    </div>
+
+                    <div class="bg-slate-50 dark:bg-slate-800/70 p-3 rounded-2xl border border-slate-200/70 dark:border-slate-700/70 space-y-2">
+                        <input id="school-period-subject" type="text" maxlength="80" placeholder="نام درس یا کتاب (مثلاً ریاضی)" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500">
+                        <input id="school-period-note" type="text" maxlength="120" placeholder="وسایل لازم (مثلاً دفتر تمرین)" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button type="button" onclick="addSchoolPeriod()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-xl transition">+ افزودن زنگ به این روز</button>
+                    </div>
+                    <div id="school-periods-list" class="space-y-2 pb-2"></div>
+                </div>
+
+                <div id="drawer-feature-breathe" class="hidden text-center space-y-4 py-2">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
+                        سه چرخه تنفس ۴-۷-۸، در مجموع حدود ۶۰ ثانیه. نفس را به زور حبس نکن؛ اگر احساس ناراحتی یا سرگیجه داشتی، تمرین را متوقف کن.
+                    </p>
+                    <div class="relative w-40 h-40 mx-auto flex items-center justify-center">
+                        <div id="breathing-circle" class="breathing-orb w-24 h-24 rounded-full bg-indigo-500/20 border-2 border-indigo-500 flex items-center justify-center" style="transform:scale(1)">
+                            <span id="breathing-instruction" aria-live="polite" class="text-xs font-extrabold text-indigo-600 dark:text-indigo-300">آماده‌ای؟</span>
+                        </div>
+                    </div>
+                    <p id="breathing-cycle-label" class="text-[10px] text-slate-400">۳ چرخه · بدون صدا</p>
+                    <button type="button" id="breathing-toggle-btn" onclick="toggleBreathingExercise()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-6 py-3 rounded-2xl shadow-md transition">
+                        شروع تمرین تنفس 🧘
+                    </button>
+                </div>
+            </div>
+        </section>
+    </div>
+
     <!-- پیام Toast -->
     <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl transition-all">
         پیام سیستم
@@ -558,7 +640,12 @@
                 { id: 'sub-4', name: 'زبان انگلیسی', color: '#ec4899' }
             ],
             tasksByDate: {},
-            exams: []
+            exams: [],
+            schoolSchedule: {
+                days: { sat: [], sun: [], mon: [], tue: [], wed: [] },
+                reminderTime: '22:00',
+                packedChecked: {}
+            }
         };
 
         function normalizeAppState(raw) {
@@ -581,7 +668,37 @@
                 });
             }
             const exams = Array.isArray(safe.exams) ? safe.exams.filter(x => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x.id) && typeof x.title === 'string' && x.title.trim() && typeof x.subjectId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Number.isFinite(Date.parse(x.date + 'T12:00:00'))).slice(0, 200).map(x => ({ id: x.id, title: x.title.trim().slice(0, 100), subjectId: x.subjectId.slice(0, 80), date: x.date })) : [];
-            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate, exams };
+
+            // New school settings are optional in old saves; preserve all existing study data.
+            const schoolDays = ['sat', 'sun', 'mon', 'tue', 'wed'];
+            const sourceSchool = safe.schoolSchedule && typeof safe.schoolSchedule === 'object' ? safe.schoolSchedule : {};
+            const schoolSchedule = {
+                days: { sat: [], sun: [], mon: [], tue: [], wed: [] },
+                reminderTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(sourceSchool.reminderTime || '') ? sourceSchool.reminderTime : '22:00',
+                packedChecked: {}
+            };
+            schoolDays.forEach(day => {
+                const seenPeriodIds = new Set();
+                const periods = sourceSchool.days && Array.isArray(sourceSchool.days[day]) ? sourceSchool.days[day] : [];
+                schoolSchedule.days[day] = periods.slice(0, 20).filter(period =>
+                    period && typeof period.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(period.id) &&
+                    !seenPeriodIds.has(period.id) && typeof period.subject === 'string' && period.subject.trim()
+                ).map(period => {
+                    seenPeriodIds.add(period.id);
+                    return { id: period.id, subject: period.subject.trim().slice(0, 80), note: typeof period.note === 'string' ? period.note.slice(0, 120) : '' };
+                });
+            });
+            if (sourceSchool.packedChecked && typeof sourceSchool.packedChecked === 'object' && !Array.isArray(sourceSchool.packedChecked)) {
+                Object.entries(sourceSchool.packedChecked).sort(([a], [b]) => a.localeCompare(b)).slice(-180).forEach(([date, checks]) => {
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !checks || typeof checks !== 'object' || Array.isArray(checks)) return;
+                    const safeChecks = {};
+                    Object.entries(checks).forEach(([id, checked]) => {
+                        if (/^[a-zA-Z0-9_-]{1,80}$/.test(id) && typeof checked === 'boolean') safeChecks[id] = checked;
+                    });
+                    schoolSchedule.packedChecked[date] = safeChecks;
+                });
+            }
+            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate, exams, schoolSchedule };
         }
         let appState;
         try { appState = normalizeAppState(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')); }
@@ -668,6 +785,34 @@
                 });
             });
 
+            // Schedule the next 60 nightly school-bag reminders on Android.
+            // These share the existing alarm bridge and are rebuilt from saved settings.
+            const schoolDaysByJsDay = { 6: 'sat', 0: 'sun', 1: 'mon', 2: 'tue', 3: 'wed' };
+            const schoolSchedule = appState.schoolSchedule || {};
+            const reminderParts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(schoolSchedule.reminderTime || '22:00');
+            if (reminderParts && schoolSchedule.days) {
+                for (let offset = 0; offset < 60; offset++) {
+                    const reminderDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 0, 0, 0, 0);
+                    const schoolDate = new Date(reminderDate.getFullYear(), reminderDate.getMonth(), reminderDate.getDate() + 1, 12, 0, 0, 0);
+                    const dayKey = schoolDaysByJsDay[schoolDate.getDay()];
+                    const periods = dayKey ? (schoolSchedule.days[dayKey] || []) : [];
+                    if (!periods.length) continue;
+                    const at = new Date(reminderDate.getFullYear(), reminderDate.getMonth(), reminderDate.getDate(), Number(reminderParts[1]), Number(reminderParts[2]), 0, 0);
+                    const timestamp = at.getTime();
+                    if (!Number.isFinite(timestamp) || timestamp <= now || timestamp > horizon) continue;
+                    const listText = periods.slice(0, 6).map(period => period.subject + (period.note ? ' (' + period.note + ')' : '')).join('، ');
+                    notifications.push({
+                        id: makeNotificationId('school-bag_' + getLocalDateString(schoolDate) + '_' + schoolSchedule.reminderTime),
+                        title: '🎒 زمان آماده‌کردن کیف مدرسه است',
+                        body: 'برای فردا آماده شو: ' + listText,
+                        schedule: { at, allowWhileIdle: true },
+                        channelId: 'study-alarms',
+                        smallIcon: 'ic_stat_icon_config_sample',
+                        extra: { type: 'school-bag-reminder', schoolDate: getLocalDateString(schoolDate) }
+                    });
+                }
+            }
+
             const result = await bridge.sync(notifications);
             if (result?.permissionDenied) {
                 console.warn('Notification permission is required for study alarms.');
@@ -680,6 +825,325 @@
             }
         }
 
+        // برنامه هفتگی مدرسه و منوی ابزارها
+        const SCHOOL_DAYS_META = [
+            { key: 'sat', name: 'شنبه' },
+            { key: 'sun', name: 'یکشنبه' },
+            { key: 'mon', name: 'دوشنبه' },
+            { key: 'tue', name: 'سه‌شنبه' },
+            { key: 'wed', name: 'چهارشنبه' }
+        ];
+        let selectedSchoolDayKey = 'sat';
+
+        function getSchoolDayKeyForDate(date) {
+            return ({ 6: 'sat', 0: 'sun', 1: 'mon', 2: 'tue', 3: 'wed' })[date.getDay()] || null;
+        }
+
+        function getTomorrowSchoolInfo() {
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            const key = getSchoolDayKeyForDate(tomorrow);
+            if (!key) {
+                return { hasSchool: false, key: null, date: getLocalDateString(tomorrow), label: tomorrow.getDay() === 4 ? 'پنج‌شنبه' : 'جمعه', periods: [] };
+            }
+            const periods = appState.schoolSchedule?.days?.[key] || [];
+            const day = SCHOOL_DAYS_META.find(item => item.key === key);
+            return { hasSchool: true, key, date: getLocalDateString(tomorrow), label: day ? day.name : '', periods };
+        }
+
+        function openToolsDrawer() {
+            const info = getTomorrowSchoolInfo();
+            if (info.hasSchool) selectedSchoolDayKey = info.key;
+            const timeInput = document.getElementById('school-reminder-time');
+            if (timeInput) timeInput.value = appState.schoolSchedule?.reminderTime || '22:00';
+            renderSchoolScheduleUI();
+            const backdrop = document.getElementById('tools-drawer-backdrop');
+            backdrop.classList.remove('hidden');
+            backdrop.setAttribute('aria-hidden', 'false');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function closeToolsDrawer() {
+            stopBreathingExercise();
+            const backdrop = document.getElementById('tools-drawer-backdrop');
+            backdrop.classList.add('hidden');
+            backdrop.setAttribute('aria-hidden', 'true');
+        }
+
+        function closeToolsDrawerOnBackdrop(event) {
+            if (event.target && event.target.id === 'tools-drawer-backdrop') closeToolsDrawer();
+        }
+
+        function switchDrawerFeature(featureName) {
+            const school = document.getElementById('drawer-feature-school');
+            const breathe = document.getElementById('drawer-feature-breathe');
+            const schoolTab = document.getElementById('drawer-tab-school');
+            const breatheTab = document.getElementById('drawer-tab-breathe');
+            if (featureName === 'breathe') {
+                school.classList.add('hidden');
+                breathe.classList.remove('hidden');
+                schoolTab.className = 'py-2 px-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 transition';
+                breatheTab.className = 'py-2 px-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition';
+            } else {
+                stopBreathingExercise();
+                breathe.classList.add('hidden');
+                school.classList.remove('hidden');
+                breatheTab.className = 'py-2 px-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 transition';
+                schoolTab.className = 'py-2 px-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition';
+            }
+        }
+
+        function renderSchoolScheduleUI() {
+            const info = getTomorrowSchoolInfo();
+            const title = document.getElementById('tomorrow-school-title');
+            const checklist = document.getElementById('tomorrow-bag-checklist');
+            if (!info.hasSchool) {
+                title.textContent = 'فردا (' + info.label + ') مدرسه تعطیل است';
+                checklist.innerHTML = '<p class="text-[11px] opacity-90">برای فردا زنگی در برنامه هفتگی نداریم.</p>';
+            } else {
+                title.textContent = 'کتاب‌های فردا (' + info.label + ') · ' + toPersianNum(info.periods.length) + ' زنگ';
+                if (!info.periods.length) {
+                    checklist.innerHTML = '<p class="text-[11px] opacity-90">برای این روز هنوز زنگی ثبت نشده است؛ از پایین اضافه کن.</p>';
+                } else {
+                    const checks = appState.schoolSchedule.packedChecked[info.date] || {};
+                    checklist.innerHTML = info.periods.map((period, index) => {
+                        const checked = checks[period.id] === true;
+                        return '<label class="flex items-center justify-between gap-2 py-1 cursor-pointer">' +
+                            '<span class="flex items-center gap-2 min-w-0">' +
+                            '<input type="checkbox" ' + (checked ? 'checked' : '') + ' onchange="toggleBagItemChecked(\'' + escapeHTML(period.id) + '\',\'' + info.date + '\')" class="w-3.5 h-3.5 accent-amber-400 rounded shrink-0">' +
+                            '<span class="' + (checked ? 'line-through opacity-65' : 'font-bold') + ' truncate">زنگ ' + toPersianNum(index + 1) + ': ' + escapeHTML(period.subject) + '</span></span>' +
+                            (period.note ? '<span class="text-[10px] bg-white/15 px-2 py-0.5 rounded-md shrink-0">' + escapeHTML(period.note) + '</span>' : '') +
+                            '</label>';
+                    }).join('');
+                }
+            }
+
+            const pills = document.getElementById('school-days-pills');
+            pills.innerHTML = SCHOOL_DAYS_META.map(day => {
+                const selected = day.key === selectedSchoolDayKey;
+                const count = (appState.schoolSchedule.days[day.key] || []).length;
+                return '<button type="button" onclick="selectSchoolDay(\'' + day.key + '\')" class="py-2 px-1 rounded-xl text-center transition ' +
+                    (selected ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium') + '">' +
+                    '<span class="text-[11px] block">' + day.name + '</span><span class="text-[9px] opacity-75">' + toPersianNum(count) + ' زنگ</span></button>';
+            }).join('');
+
+            const list = document.getElementById('school-periods-list');
+            const periods = appState.schoolSchedule.days[selectedSchoolDayKey] || [];
+            if (!periods.length) {
+                list.innerHTML = '<p class="text-center text-xs text-slate-400 py-4">برای این روز هنوز زنگی ثبت نشده است.</p>';
+            } else {
+                list.innerHTML = periods.map((period, index) =>
+                    '<div class="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 px-3 py-2.5 rounded-2xl">' +
+                    '<div class="min-w-0"><span class="text-xs font-bold block truncate">' + toPersianNum(index + 1) + '. ' + escapeHTML(period.subject) + '</span>' +
+                    (period.note ? '<span class="text-[10px] text-slate-400 block truncate">وسایل: ' + escapeHTML(period.note) + '</span>' : '') + '</div>' +
+                    '<button type="button" onclick="removeSchoolPeriod(\'' + escapeHTML(period.id) + '\')" class="text-slate-400 hover:text-rose-500 p-1.5 text-xs font-bold" aria-label="حذف زنگ">✕</button></div>'
+                ).join('');
+            }
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function selectSchoolDay(dayKey) {
+            if (!SCHOOL_DAYS_META.some(day => day.key === dayKey)) return;
+            selectedSchoolDayKey = dayKey;
+            renderSchoolScheduleUI();
+        }
+
+        function updateSchoolReminderTime() {
+            const input = document.getElementById('school-reminder-time');
+            const value = input.value;
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+                input.value = appState.schoolSchedule.reminderTime || '22:00';
+                showToast('ساعت یادآور معتبر نیست.');
+                return;
+            }
+            const previous = appState.schoolSchedule.reminderTime;
+            appState.schoolSchedule.reminderTime = value;
+            if (!persistData()) {
+                appState.schoolSchedule.reminderTime = previous;
+                input.value = previous;
+                return;
+            }
+            showToast('یادآور کیف روی ساعت ' + toPersianNum(value) + ' تنظیم شد.');
+        }
+
+        function addSchoolPeriod() {
+            const subjectInput = document.getElementById('school-period-subject');
+            const noteInput = document.getElementById('school-period-note');
+            const subject = subjectInput.value.trim();
+            const note = noteInput.value.trim();
+            const periods = appState.schoolSchedule.days[selectedSchoolDayKey];
+            if (!subject) { showToast('نام درس یا کتاب را وارد کن.'); return; }
+            if (subject.length > 80 || note.length > 120) { showToast('طول نام درس یا وسایل بیش از حد مجاز است.'); return; }
+            if (periods.length >= 20) { showToast('برای هر روز حداکثر ۲۰ زنگ می‌توان ثبت کرد.'); return; }
+            const period = { id: 'sp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), subject, note };
+            periods.push(period);
+            if (!persistData()) { periods.pop(); return; }
+            subjectInput.value = '';
+            noteInput.value = '';
+            renderSchoolScheduleUI();
+            showToast('زنگ «' + subject + '» اضافه شد.');
+        }
+
+        function removeSchoolPeriod(periodId) {
+            const periods = appState.schoolSchedule.days[selectedSchoolDayKey];
+            const index = periods.findIndex(period => period.id === periodId);
+            if (index < 0) return;
+            const removed = periods.splice(index, 1)[0];
+            Object.values(appState.schoolSchedule.packedChecked).forEach(checks => { delete checks[periodId]; });
+            if (!persistData()) {
+                periods.splice(index, 0, removed);
+                return;
+            }
+            renderSchoolScheduleUI();
+            showToast('زنگ از برنامه مدرسه حذف شد.');
+        }
+
+        function toggleBagItemChecked(periodId, schoolDate) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(schoolDate)) return;
+            if (!appState.schoolSchedule.packedChecked[schoolDate]) appState.schoolSchedule.packedChecked[schoolDate] = {};
+            const previous = appState.schoolSchedule.packedChecked[schoolDate][periodId] === true;
+            appState.schoolSchedule.packedChecked[schoolDate][periodId] = !previous;
+            if (!persistData()) {
+                appState.schoolSchedule.packedChecked[schoolDate][periodId] = previous;
+                return;
+            }
+            renderSchoolScheduleUI();
+        }
+
+        function addTomorrowSchoolSubjectsToStudyPlan() {
+            const info = getTomorrowSchoolInfo();
+            if (!info.hasSchool || !info.periods.length) {
+                showToast('برای فردا زنگ مدرسه‌ای ثبت نشده است.');
+                return;
+            }
+            const today = getTodayDateStr();
+            if (!appState.tasksByDate[today]) appState.tasksByDate[today] = [];
+            let added = 0;
+            let duplicates = 0;
+            info.periods.forEach(period => {
+                const taskId = 'school-prep-' + info.date.replace(/-/g, '') + '-' + period.id;
+                if (appState.tasksByDate[today].some(task => task.id === taskId)) {
+                    duplicates++;
+                    return;
+                }
+                const subjectText = period.subject.trim().toLocaleLowerCase();
+                const matched = appState.subjects.find(subject => {
+                    const name = subject.name.trim().toLocaleLowerCase();
+                    return name.includes(subjectText) || subjectText.includes(name);
+                }) || appState.subjects[0];
+                appState.tasksByDate[today].push({
+                    id: taskId,
+                    subjectId: matched.id,
+                    topic: '🎒 آمادگی زنگ فردا (' + info.label + '): ' + period.subject,
+                    startTime: '',
+                    endTime: '',
+                    duration: 20,
+                    actualDuration: null,
+                    completed: false,
+                    testTotal: 0,
+                    testCorrect: 0,
+                    testWrong: 0,
+                    testPercent: 0
+                });
+                added++;
+            });
+            if (!added) {
+                showToast(duplicates ? 'برنامه آمادگی این زنگ‌ها قبلاً اضافه شده است.' : 'برنامه جدیدی برای افزودن وجود ندارد.');
+                return;
+            }
+            if (!persistData()) {
+                appState.tasksByDate[today] = appState.tasksByDate[today].filter(task => !task.id.startsWith('school-prep-' + info.date.replace(/-/g, '') + '-'));
+                return;
+            }
+            selectedDateStr = today;
+            renderWeekStrip();
+            renderTasksForSelectedDate();
+            closeToolsDrawer();
+            showToast(toPersianNum(added) + ' برنامه آمادگی اضافه شد' + (duplicates ? '؛ ' + toPersianNum(duplicates) + ' مورد تکراری رد شد.' : '.'));
+        }
+
+        // تمرین تنفس بدون صدا؛ سه چرخه ۴+۷+۸ ثانیه‌ای و توقف خودکار پس از حدود ۶۰ ثانیه.
+        let isBreathingActive = false;
+        let breathingTimer = null;
+        let breathingCycle = 0;
+        let breathingPhase = 0;
+
+        function stopBreathingExercise() {
+            isBreathingActive = false;
+            if (breathingTimer) clearTimeout(breathingTimer);
+            breathingTimer = null;
+            breathingCycle = 0;
+            breathingPhase = 0;
+            const circle = document.getElementById('breathing-circle');
+            const text = document.getElementById('breathing-instruction');
+            const button = document.getElementById('breathing-toggle-btn');
+            if (circle) {
+                circle.style.transitionDuration = '400ms';
+                circle.style.transform = 'scale(1)';
+            }
+            if (text) text.textContent = 'آماده‌ای؟';
+            if (button) button.textContent = 'شروع تمرین تنفس 🧘';
+        }
+
+        function finishBreathingExercise() {
+            isBreathingActive = false;
+            breathingTimer = null;
+            const circle = document.getElementById('breathing-circle');
+            const text = document.getElementById('breathing-instruction');
+            const button = document.getElementById('breathing-toggle-btn');
+            if (circle) {
+                circle.style.transitionDuration = '600ms';
+                circle.style.transform = 'scale(1)';
+            }
+            if (text) text.textContent = 'آفرین! تمرین تمام شد 🌱';
+            if (button) button.textContent = 'شروع دوباره';
+        }
+
+        function toggleBreathingExercise() {
+            if (isBreathingActive) {
+                stopBreathingExercise();
+                return;
+            }
+            isBreathingActive = true;
+            breathingCycle = 0;
+            breathingPhase = 0;
+            const button = document.getElementById('breathing-toggle-btn');
+            if (button) button.textContent = 'توقف تمرین';
+            runBreathingPhase();
+        }
+
+        function runBreathingPhase() {
+            if (!isBreathingActive) return;
+            const circle = document.getElementById('breathing-circle');
+            const text = document.getElementById('breathing-instruction');
+            if (!circle || !text) { stopBreathingExercise(); return; }
+            const phases = [
+                { label: 'دم آرام · ۴ ثانیه', duration: 4000, scale: 1.42 },
+                { label: 'نگه‌داشتن ملایم · ۷ ثانیه', duration: 7000, scale: 1.42 },
+                { label: 'بازدم آرام · ۸ ثانیه', duration: 8000, scale: 0.94 }
+            ];
+            const phase = phases[breathingPhase];
+            text.textContent = phase.label;
+            circle.style.transitionDuration = phase.duration + 'ms';
+            circle.style.transform = 'scale(' + phase.scale + ')';
+            breathingTimer = setTimeout(() => {
+                if (!isBreathingActive) return;
+                breathingPhase++;
+                if (breathingPhase >= phases.length) {
+                    breathingPhase = 0;
+                    breathingCycle++;
+                    if (breathingCycle >= 3) {
+                        text.textContent = 'پایان تمرین؛ نفس طبیعی 🌱';
+                        circle.style.transitionDuration = '3000ms';
+                        circle.style.transform = 'scale(1)';
+                        breathingTimer = setTimeout(finishBreathingExercise, 3000);
+                        return;
+                    }
+                }
+                runBreathingPhase();
+            }, phase.duration);
+        }
+
         function registerServiceWorker() {
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', () => {
@@ -688,6 +1152,10 @@
                     });
                 });
             }
+        }
+
+        function getLocalDateString(date) {
+            return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
         }
 
         function getTodayDateStr() {
@@ -857,7 +1325,49 @@
                 });
             });
 
+            checkSchoolBagReminder(now);
             try { localStorage.setItem(ALARM_LAST_CHECK_KEY, String(now.getTime())); } catch (error) {}
+        }
+
+        const SCHOOL_BAG_LAST_CHECK_KEY = 'study_assistant_school_bag_last_check_v1';
+        const SCHOOL_BAG_FIRED_PREFIX = 'study_assistant_school_bag_fired_v1_';
+
+        function checkSchoolBagReminder(now) {
+            const info = getTomorrowSchoolInfo();
+            const reminderTime = appState.schoolSchedule?.reminderTime || '22:00';
+            const scheduledAt = new Date(getTodayDateStr() + 'T' + reminderTime + ':00').getTime();
+            const lateBy = now.getTime() - scheduledAt;
+            let lastCheck = null;
+            try {
+                const saved = Number(localStorage.getItem(SCHOOL_BAG_LAST_CHECK_KEY));
+                if (Number.isFinite(saved) && saved > 0) lastCheck = saved;
+            } catch (error) {}
+            const crossed = lastCheck === null ? lateBy >= 0 && lateBy < 60 * 1000 : scheduledAt > lastCheck && lateBy >= 0;
+            const key = info.date + '_' + reminderTime;
+            if (info.hasSchool && info.periods.length && lateBy >= 0 && lateBy <= 5 * 60 * 1000 && crossed) {
+                let alreadyFired = false;
+                try { alreadyFired = localStorage.getItem(SCHOOL_BAG_FIRED_PREFIX + key) === '1'; } catch (error) {}
+                if (!alreadyFired) {
+                    try { localStorage.setItem(SCHOOL_BAG_FIRED_PREFIX + key, '1'); } catch (error) {}
+                    triggerSchoolBagAlarm(info);
+                }
+            }
+            try { localStorage.setItem(SCHOOL_BAG_LAST_CHECK_KEY, String(now.getTime())); } catch (error) {}
+        }
+
+        function triggerSchoolBagAlarm(info) {
+            if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+            const list = info.periods.map((period, index) =>
+                'زنگ ' + toPersianNum(index + 1) + ': ' + period.subject + (period.note ? ' (' + period.note + ')' : '')
+            ).join(' | ');
+            document.getElementById('alarm-badge-type').textContent = 'یادآور آماده‌کردن کیف';
+            document.getElementById('alarm-badge-type').className = 'text-xs font-bold px-3 py-1 rounded-full bg-amber-500 text-slate-950';
+            document.getElementById('alarm-main-title').textContent = 'کیف مدرسه فردا را آماده کن 🎒';
+            document.getElementById('alarm-sub-details').textContent = list;
+            document.getElementById('alarm-dismiss-btn').textContent = 'چشم، آماده می‌کنم';
+            pendingPostStudyAfterAlarm = null;
+            document.getElementById('alarm-overlay').classList.remove('hidden');
+            sendSystemNotification('🎒 وقت آماده‌کردن کیف مدرسه است', list, 'school-bag-' + info.date);
         }
 
         let alarmWatcherInterval = null;
@@ -2226,7 +2736,7 @@
             const onlyKeys = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
             const isNumberInRange = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
             if (!isObject(data)) return 'ساختار فایل بکاپ معتبر نیست';
-            if (!onlyKeys(data, ['theme', 'points', 'subjects', 'tasksByDate', 'exams'])) return 'این بکاپ شامل فیلدهای ناشناخته است؛ برای جلوگیری از حذف اطلاعات، بازیابی متوقف شد';
+            if (!onlyKeys(data, ['theme', 'points', 'subjects', 'tasksByDate', 'exams', 'schoolSchedule'])) return 'این بکاپ شامل فیلدهای ناشناخته است؛ برای جلوگیری از حذف اطلاعات، بازیابی متوقف شد';
             if (!Array.isArray(data.subjects) || data.subjects.length < 1 || data.subjects.length > 100) return 'فهرست درس‌های بکاپ معتبر نیست';
             if (!isObject(data.tasksByDate)) return 'ساختار برنامه‌های روزانه معتبر نیست';
             if (data.theme !== undefined && !['light', 'dark'].includes(data.theme)) return 'تنظیم پوسته در بکاپ معتبر نیست';
@@ -2251,6 +2761,35 @@
                     if (typeof exam.subjectId !== 'string' || exam.subjectId.length > 80 || (exam.subjectId !== '' && !subjectIds.has(exam.subjectId))) return 'درس یکی از امتحان‌ها در بکاپ معتبر نیست';
                     if (typeof exam.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(exam.date) || !Number.isFinite(Date.parse(exam.date + 'T00:00:00Z')) || new Date(exam.date + 'T00:00:00Z').toISOString().slice(0, 10) !== exam.date) return 'تاریخ یکی از امتحان‌ها نامعتبر است';
                     examIds.add(exam.id);
+                }
+            }
+
+            if (data.schoolSchedule !== undefined) {
+                const school = data.schoolSchedule;
+                if (!isObject(school) || !onlyKeys(school, ['days', 'reminderTime', 'packedChecked'])) return 'ساختار برنامه هفتگی مدرسه در بکاپ معتبر نیست';
+                if (school.reminderTime !== undefined && (typeof school.reminderTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(school.reminderTime))) return 'ساعت یادآور مدرسه در بکاپ معتبر نیست';
+                if (school.days !== undefined) {
+                    if (!isObject(school.days) || !onlyKeys(school.days, ['sat', 'sun', 'mon', 'tue', 'wed'])) return 'روزهای برنامه مدرسه در بکاپ معتبر نیست';
+                    for (const [day, periods] of Object.entries(school.days)) {
+                        if (!Array.isArray(periods) || periods.length > 20) return 'تعداد زنگ‌های یکی از روزهای مدرسه معتبر نیست';
+                        const periodIds = new Set();
+                        for (const period of periods) {
+                            if (!isObject(period) || !onlyKeys(period, ['id', 'subject', 'note'])) return 'ساختار یکی از زنگ‌های مدرسه معتبر نیست';
+                            if (typeof period.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(period.id) || periodIds.has(period.id)) return 'شناسه زنگ‌های مدرسه نامعتبر یا تکراری است';
+                            if (typeof period.subject !== 'string' || !period.subject.trim() || period.subject.length > 80) return 'نام درس یکی از زنگ‌های مدرسه معتبر نیست';
+                            if (period.note !== undefined && (typeof period.note !== 'string' || period.note.length > 120)) return 'وسایل یکی از زنگ‌های مدرسه معتبر نیست';
+                            periodIds.add(period.id);
+                        }
+                    }
+                }
+                if (school.packedChecked !== undefined) {
+                    if (!isObject(school.packedChecked) || Object.keys(school.packedChecked).length > 180) return 'چک‌لیست کیف در بکاپ معتبر نیست';
+                    for (const [date, checks] of Object.entries(school.packedChecked)) {
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isObject(checks) || Object.keys(checks).length > 100) return 'تاریخ یا ساختار چک‌لیست کیف معتبر نیست';
+                        for (const [periodId, checked] of Object.entries(checks)) {
+                            if (!/^[a-zA-Z0-9_-]{1,80}$/.test(periodId) || typeof checked !== 'boolean') return 'وضعیت یکی از تیک‌های چک‌لیست معتبر نیست';
+                        }
+                    }
                 }
             }
 
