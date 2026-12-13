@@ -1190,6 +1190,8 @@
         function renderTasksForSelectedDate() {
             const listContainer = document.getElementById('tasks-list');
             const tasks = appState.tasksByDate[selectedDateStr] || [];
+            renderStudyStreak();
+            renderSmartCoachInsights();
 
             const selDateObj = new Date(selectedDateStr + 'T12:00:00');
             const dayTitle = selectedDateStr === getTodayDateStr()
@@ -1249,6 +1251,7 @@
                          <i data-lucide="bell" class="w-3 h-3"></i> ${toPersianNum(task.startTime)} تا ${toPersianNum(task.endTime)}
                        </span>`
                     : '';
+                const reviewBadge = task.isReviewTask ? '<span class="text-[10px] bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 px-2 py-0.5 rounded-lg">مرور فاصله‌دار · مرحله ' + toPersianNum(task.reviewStage) + '</span>' : '';
 
                 card.innerHTML = `
                     <div class="flex items-center gap-3 flex-1 min-w-0">
@@ -1261,6 +1264,7 @@
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-lg text-white" style="background-color: ${escapeHTML(sub.color)}">${escapeHTML(sub.name)}</span>
                                 ${timeRangeBadge}
+                                ${reviewBadge}
                                 <span class="text-[11px] text-slate-400 flex items-center gap-0.5">
                                     <i data-lucide="clock" class="w-3 h-3"></i> ${toPersianNum(task.duration)} دقیقه
                                 </span>
