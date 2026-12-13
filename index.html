@@ -1852,9 +1852,10 @@
             ctx.fillText('مطالعهٔ واقعی: ' + toPersianNum(totalMinutes) + ' دقیقه', 990, 365);
             ctx.fillText('روزهای فعال: ' + toPersianNum(activeDays) + '  |  تست‌ها: ' + toPersianNum(totalTests), 990, 425);
             ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(80, 480); ctx.lineTo(1000, 480); ctx.stroke();
-            ctx.font = '28px Vazirmatn, sans-serif'; ctx.fillStyle = '#334155';
-            let y = 545;
-            rows.slice(0, 18).forEach(row => { ctx.fillText(row, 990, y); y += 42; });
+            // Fit every day of a month into the report instead of silently truncating after 18 rows.
+            ctx.font = '20px Vazirmatn, sans-serif'; ctx.fillStyle = '#334155';
+            let y = 515;
+            rows.slice(0, 31).forEach(row => { ctx.fillText(row, 990, y); y += 22; });
             if (!rows.length) { ctx.fillText('در این بازه هنوز مطالعه یا تستی ثبت نشده است.', 990, y); }
             ctx.fillStyle = '#64748b'; ctx.font = '22px Vazirmatn, sans-serif';
             ctx.fillText('این گزارش بر اساس اطلاعات ثبت‌شده در همین برنامه تهیه شده است.', 990, 1280);
