@@ -56,11 +56,20 @@ jobs:
           const fs = require('fs');
           const vm = require('vm');
           const html = fs.readFileSync('index.html', 'utf8');
+          let rest = html;
           let count = 0;
-          for (const match of html.matchAll(/<script(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)) {
-            if (match[1].trim()) {
-              new vm.Script(match[1], { filename: 'index.html:inline-script-' + (++count) });
+          while (true) {
+            const start = rest.indexOf('<script');
+            if (start < 0) break;
+            const tagEnd = rest.indexOf('>', start);
+            const close = rest.indexOf('</script>', tagEnd);
+            if (tagEnd < 0 || close < 0) throw new Error('Malformed script tag');
+            const tag = rest.slice(start, tagEnd + 1);
+            const source = rest.slice(tagEnd + 1, close);
+            if (!tag.includes('src=') && source.trim()) {
+              new vm.Script(source, { filename: 'index.html:inline-script-' + (++count) });
             }
+            rest = rest.slice(close + 9);
           }
           if (!count) throw new Error('No inline scripts were validated');
           console.log('Validated ' + count + ' inline JavaScript blocks.');
