@@ -1488,8 +1488,10 @@
         }
 
         function getActualStudyMinutes(task) {
-            if (!task || !task.completed) return 0;
-            return task.actualDuration == null ? Number(task.duration || 0) : Number(task.actualDuration || 0);
+            // Count only explicitly recorded real study time; never substitute the planned duration.
+            if (!task || !task.completed || task.actualDuration == null) return 0;
+            const minutes = Number(task.actualDuration);
+            return Number.isFinite(minutes) && minutes > 0 ? Math.min(1440, minutes) : 0;
         }
 
         function openPostStudyModal(taskId) {
