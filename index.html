@@ -1544,7 +1544,7 @@
                 if (exists) return;
                 if (!appState.tasksByDate[date]) appState.tasksByDate[date] = [];
                 appState.tasksByDate[date].push({
-                    id: 'review-' + sourceId + '-' + (index + 1),
+                    id: 'review-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + (index + 1),
                     subjectId: sourceTask.subjectId,
                     topic: 'مرور فاصله‌دار: ' + String(sourceTask.topic || '').slice(0, 150),
                     startTime: '', endTime: '', duration: 15, actualDuration: null, completed: false,
