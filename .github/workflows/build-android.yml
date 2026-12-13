@@ -1,0 +1,252 @@
+name: Build Android APK
+# Rebuild from the latest version-3-development branch head.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - version-3-development
+      - notification-reliability-v36
+    paths:
+      - 'index.html'
+      - 'native-alarms.js'
+      - 'manifest.json'
+      - 'sw.js'
+      - 'icons/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - 'src/**'
+      - 'android-custom/**'
+      - 'tests/**'
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build web assets
+        run: |
+          npm run build:web
+          npm run verify:android
+
+      - name: Validate embedded JavaScript
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          let rest = html;
+          let count = 0;
+          while (true) {
+            const start = rest.indexOf('<script');
+            if (start < 0) break;
+            const tagEnd = rest.indexOf('>', start);
+            const close = rest.indexOf('</script>', tagEnd);
+            if (tagEnd < 0 || close < 0) throw new Error('Malformed script tag');
+            const tag = rest.slice(start, tagEnd + 1);
+            const source = rest.slice(tagEnd + 1, close);
+            if (!tag.includes('src=') && source.trim()) {
+              new vm.Script(source, { filename: 'index.html:inline-script-' + (++count) });
+            }
+            rest = rest.slice(close + 9);
+          }
+          if (!count) throw new Error('No inline scripts were validated');
+          console.log('Validated ' + count + ' inline JavaScript blocks.');
+          NODE
+
+      - name: Generate Android project
+        run: npx cap add android
+
+      - name: Install native Android helper plugins
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          main_files = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(main_files) != 1:
+              raise SystemExit(f"Expected exactly one MainActivity.java, found {len(main_files)}")
+          main = main_files[0]
+          text = main.read_text()
+          match = re.search(r"^package\s+([A-Za-z0-9_.]+);", text, re.M)
+          if not match:
+              raise SystemExit("MainActivity package declaration not found")
+          package = match.group(1)
+          plugin_names = ["StudyFileSaverPlugin", "StudyAlarmSettingsPlugin"]
+          for plugin_name in plugin_names:
+              plugin_source = Path(f"android-custom/{plugin_name}.java").read_text()
+              plugin_source = re.sub(r"^package\s+[A-Za-z0-9_.]+;", "package " + package + ";", plugin_source, count=1, flags=re.M)
+              (main.parent / f"{plugin_name}.java").write_text(plugin_source)
+          missing = [name for name in plugin_names if f"registerPlugin({name}.class)" not in text]
+          if missing:
+              if "import android.os.Bundle;" not in text:
+                  text = text.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport android.os.Bundle;")
+              registrations = "\n".join(f"        registerPlugin({name}.class);" for name in missing)
+              class_marker = "public class MainActivity extends BridgeActivity {"
+              if class_marker not in text:
+                  raise SystemExit("MainActivity class declaration not found")
+              text = text.replace(class_marker, class_marker + "\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n" + registrations + "\n        super.onCreate(savedInstanceState);\n    }", 1)
+              main.write_text(text)
+          PY
+
+      - name: Sync Capacitor plugins
+        run: npx cap sync android
+
+      - name: Set Android app version 3.6
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 5', s, count=1)
+          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "3.6"', s, count=1)
+          if code_count != 1 or name_count != 1:
+              raise SystemExit("Could not safely set Android versionCode/versionName")
+          p.write_text(s)
+          PY
+
+      - name: Add Android notification permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          marker = '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+          permissions = '''<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'''
+          if "android.permission.POST_NOTIFICATIONS" not in s:
+              if marker not in s:
+                  raise SystemExit("Android manifest marker not found")
+              s = s.replace(marker, marker + chr(10) + "    " + permissions, 1)
+          p.write_text(s)
+          PY
+
+      - name: Configure permanent release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/study-assistant-release.jks"
+          test -s "$RUNNER_TEMP/study-assistant-release.jks"
+          chmod 600 "$RUNNER_TEMP/study-assistant-release.jks"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+
+          def block_bounds(text, name, start=0):
+              match = re.search(re.escape(name) + r"\s*\{", text[start:])
+              if not match:
+                  raise SystemExit(f"Could not find Gradle block: {name}")
+              opening = start + match.end() - 1
+              depth = 0
+              for i in range(opening, len(text)):
+                  if text[i] == "{":
+                      depth += 1
+                  elif text[i] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          return opening, i
+              raise SystemExit(f"Unclosed Gradle block: {name}")
+
+          android_open, android_close = block_bounds(s, "android")
+          build_open, build_close = block_bounds(s, "buildTypes", android_open)
+          if build_close > android_close:
+              raise SystemExit("buildTypes block is outside android block")
+          release_open, release_close = block_bounds(s, "release", build_open)
+          if release_close > build_close:
+              raise SystemExit("release block is outside buildTypes")
+          release_body = s[release_open + 1:release_close]
+          if re.search(r"signingConfig\s+signingConfigs\.release", release_body):
+              raise SystemExit("Release signing configuration already exists; refusing duplicate edit")
+
+          signing = '''signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+              '''
+          build_start = s.rfind("buildTypes", 0, build_open)
+          if build_start < android_open:
+              raise SystemExit("Could not locate buildTypes declaration")
+          s = s[:build_start] + signing + s[build_start:]
+          build_open, build_close = block_bounds(s, "buildTypes", android_open)
+          release_open, release_close = block_bounds(s, "release", build_open)
+          insert_at = release_open + 1
+          s = s[:insert_at] + chr(10) + "            signingConfig signingConfigs.release" + s[insert_at:]
+          p.write_text(s)
+          PY
+          echo "Release signing configuration prepared; keystore remains in runner temp storage."
+
+      - name: Build signed release APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/study-assistant-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Verify APK signature and certificate
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature-check.txt"
+          ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: *//Ip' "$RUNNER_TEMP/apk-signature-check.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED="a1b59189b32594ee3fe306ac1b7a5d20058a54faa5dfc6a1f505601ed63b69aa"
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "APK certificate fingerprint does not match the saved release key."
+            exit 1
+          fi
+          echo "APK signature verified and certificate fingerprint matches the release key."
+
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: study-assistant-android-release-signed
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,22 @@
+{
+  "name": "study-assistant-android",
+  "version": "3.6.0",
+  "private": true,
+  "description": "Android wrapper for Study Assistant PWA",
+  "scripts": {
+    "build:android": "npx cap sync android",
+    "verify:android": "node --check www/native-alarms.js && npm run test:notifications",
+    "build:native": "esbuild native-alarms.js --bundle --format=iife --outfile=www/native-alarms.js",
+    "build:web": "mkdir -p www/icons && cp index.html manifest.json sw.js www/ && cp -R icons/. www/icons/ && esbuild native-alarms.js --bundle --format=iife --outfile=www/native-alarms.js",
+    "test:notifications": "node tests/native-alarms.test.cjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/local-notifications": "^8.3.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0",
+    "esbuild": "^0.25.0"
+  }
+}
