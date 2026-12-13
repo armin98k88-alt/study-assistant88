@@ -50,6 +50,22 @@ jobs:
           npm run build:web
           npm run verify:android
 
+      - name: Validate embedded JavaScript
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          let count = 0;
+          for (const match of html.matchAll(/<script(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+            if (match[1].trim()) {
+              new vm.Script(match[1], { filename: 'index.html:inline-script-' + (++count) });
+            }
+          }
+          if (!count) throw new Error('No inline scripts were validated');
+          console.log('Validated ' + count + ' inline JavaScript blocks.');
+          NODE
+
       - name: Generate Android project
         run: npx cap add android
 
