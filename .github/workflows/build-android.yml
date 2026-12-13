@@ -16,6 +16,7 @@ on:
       - 'package-lock.json'
       - 'capacitor.config.json'
       - 'src/**'
+      - 'android-custom/**'
       - '.github/workflows/build-android.yml'
 
 permissions:
@@ -51,6 +52,30 @@ jobs:
 
       - name: Generate Android project
         run: npx cap add android
+
+      - name: Install native PNG saver plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          main_files = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(main_files) != 1:
+              raise SystemExit(f"Expected exactly one MainActivity.java, found {len(main_files)}")
+          main = main_files[0]
+          text = main.read_text()
+          match = re.search(r"^package\\s+([A-Za-z0-9_.]+);", text, re.M)
+          if not match:
+              raise SystemExit("MainActivity package declaration not found")
+          package = match.group(1)
+          plugin_source = Path("android-custom/StudyFileSaverPlugin.java").read_text()
+          plugin_source = re.sub(r"^package\\s+[A-Za-z0-9_.]+;", "package " + package + ";", plugin_source, count=1, flags=re.M)
+          main.write_text(text)
+          (main.parent / "StudyFileSaverPlugin.java").write_text(plugin_source)
+          if "registerPlugin(StudyFileSaverPlugin.class)" not in text:
+              text = text.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\\nimport android.os.Bundle;")
+              text = text.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\\n    @Override\\n    public void onCreate(Bundle savedInstanceState) {\\n        registerPlugin(StudyFileSaverPlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }")
+              main.write_text(text)
+          PY
 
       - name: Sync Capacitor plugins
         run: npx cap sync android
