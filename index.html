@@ -330,7 +330,7 @@
                 </div>
                 <p class="text-xs text-slate-400 leading-relaxed">برای اطمینان از اینکه زنگ هشدار و اعلان گوشی به درستی کار می‌کنند، روی دکمه زیر بزن:</p>
                 <button onclick="testAlarmNow()" class="w-full bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 py-3 rounded-2xl text-xs font-bold transition">
-                    تست فوری زنگ و اعلان هشدار 🔔
+                    آزمایش واقعی اعلان اندروید (۱۵ ثانیه) 🔔
                 </button>
             </div>
 
@@ -743,8 +743,9 @@
             if (!bridge || typeof bridge.sync !== 'function') return;
 
             const notifications = [];
-            const now = Date.now();
-            const horizon = now + 60 * 24 * 60 * 60 * 1000;
+            const nowDate = new Date();
+            const nowMs = nowDate.getTime();
+            const horizon = nowMs + 60 * 24 * 60 * 60 * 1000;
             const makeNotificationId = (value) => {
                 let hash = 2166136261;
                 for (let i = 0; i < value.length; i++) {
@@ -773,7 +774,7 @@
                             0
                         );
                         const timestamp = at.getTime();
-                        if (!Number.isFinite(timestamp) || timestamp <= now || timestamp > horizon) return;
+                        if (!Number.isFinite(timestamp) || timestamp <= nowMs || timestamp > horizon) return;
                         const isStart = type === 'start';
                         notifications.push({
                             id: makeNotificationId(date + '_' + task.id + '_' + type),
@@ -797,14 +798,14 @@
             const reminderParts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(schoolSchedule.reminderTime || '22:00');
             if (reminderParts && schoolSchedule.days) {
                 for (let offset = 0; offset < 60; offset++) {
-                    const reminderDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 0, 0, 0, 0);
+                    const reminderDate = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() + offset, 0, 0, 0, 0);
                     const schoolDate = new Date(reminderDate.getFullYear(), reminderDate.getMonth(), reminderDate.getDate() + 1, 12, 0, 0, 0);
                     const dayKey = schoolDaysByJsDay[schoolDate.getDay()];
                     const periods = dayKey ? (schoolSchedule.days[dayKey] || []) : [];
                     if (!periods.length) continue;
                     const at = new Date(reminderDate.getFullYear(), reminderDate.getMonth(), reminderDate.getDate(), Number(reminderParts[1]), Number(reminderParts[2]), 0, 0);
                     const timestamp = at.getTime();
-                    if (!Number.isFinite(timestamp) || timestamp <= now || timestamp > horizon) continue;
+                    if (!Number.isFinite(timestamp) || timestamp <= nowMs || timestamp > horizon) continue;
                     const listText = periods.slice(0, 6).map(period => period.subject + (period.note ? ' (' + period.note + ')' : '')).join('، ');
                     notifications.push({
                         id: makeNotificationId('school-bag_' + getLocalDateString(schoolDate) + '_' + schoolSchedule.reminderTime),
@@ -1224,21 +1225,87 @@
 
         let audioUnlocked = false;
 
+        function isNativeAndroidApp() {
+            return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+        }
+
+        function updateAlarmPermissionUI(status) {
+            const dot = document.getElementById('alarm-dot');
+            const button = document.getElementById('alarm-permission-btn');
+            if (!dot || !button || !status) return;
+            dot.classList.remove('bg-rose-500', 'bg-amber-500', 'bg-emerald-500');
+            if (status.displayPermission !== 'granted' || status.notificationsEnabled === false) {
+                dot.classList.add('bg-rose-500');
+                button.title = 'اعلان‌ها خاموش یا بدون مجوز هستند؛ برای فعال‌سازی بزن';
+            } else if (status.exactPermission !== 'granted' || status.channelImportance === 0) {
+                dot.classList.add('bg-amber-500');
+                button.title = 'اعلان فعال است، اما هشدار دقیق یا تنظیم کانال نیاز به بررسی دارد';
+            } else {
+                dot.classList.add('bg-emerald-500');
+                button.title = 'اعلان و هشدار دقیق فعال است';
+            }
+        }
+
+        async function refreshNativeAlarmStatus() {
+            if (!isNativeAndroidApp()) return null;
+            try {
+                const status = await window.NativeStudyAlarmBridge?.getStatus?.();
+                updateAlarmPermissionUI(status);
+                return status || null;
+            } catch (error) {
+                console.warn('Native alarm status check failed:', error);
+                return null;
+            }
+        }
+
         async function enableAudioAndNotifications() {
             try {
-                if (typeof Tone !== 'undefined') {
-                    await Tone.start();
-                }
+                if (typeof Tone !== 'undefined') await Tone.start();
                 audioUnlocked = true;
-                document.getElementById('alarm-dot').classList.replace('bg-rose-500', 'bg-emerald-500');
-
+                if (isNativeAndroidApp()) {
+                    const bridge = window.NativeStudyAlarmBridge;
+                    if (!bridge?.requestPermissions) {
+                        showToast('سامانه اعلان اندروید در این نسخه در دسترس نیست.');
+                        return;
+                    }
+                    let status = await bridge.requestPermissions();
+                    updateAlarmPermissionUI(status);
+                    if (status.displayPermission !== 'granted') {
+                        showToast('مجوز نمایش اعلان داده نشد؛ از تنظیمات برنامه اجازه اعلان را فعال کن.');
+                        return;
+                    }
+                    if (status.notificationsEnabled === false) {
+                        await bridge.openNotificationSettings(false);
+                        showToast('اعلان‌های برنامه در تنظیمات اندروید خاموش‌اند؛ آن‌ها را روشن کن و به برنامه برگرد.');
+                        return;
+                    }
+                    if (status.channelImportance === 0) {
+                        await bridge.openNotificationSettings(true);
+                        showToast('کانال هشدارهای مطالعه مسدود است؛ در صفحه بازشده اجازه نمایش را فعال کن.');
+                        return;
+                    }
+                    const result = await syncNativeStudyAlarms();
+                    status = await bridge.getStatus();
+                    updateAlarmPermissionUI(status);
+                    playChimeSound('start');
+                    showToast(status.exactPermission === 'granted'
+                        ? 'اعلان‌ها و هشدارهای دقیق فعال شدند؛ ' + toPersianNum(result?.scheduled || 0) + ' هشدار زمان‌بندی شد. 🔔'
+                        : 'اعلان‌ها فعال شدند؛ هشدارها فعلاً تقریبی‌اند. مجوز هشدار دقیق را از تنظیمات فعال کن.');
+                    return;
+                }
                 if ('Notification' in window && Notification.permission !== 'granted') {
-                    await Notification.requestPermission();
+                    const permission = await Notification.requestPermission();
+                    if (permission !== 'granted') {
+                        showToast('مجوز اعلان داده نشد؛ اعلان‌های مرورگر فعال نیستند.');
+                        return;
+                    }
                 }
                 playChimeSound('start');
-                showToast('زنگ هشدار و اعلان‌های سیستم فعال شدند 🔔');
-            } catch (e) {
-                showToast('اعلان‌های درون‌برنامه‌ای فعال شدند');
+                showToast('اعلان‌های مرورگر فعال شدند 🔔');
+            } catch (error) {
+                console.error('Notification activation failed:', error);
+                showToast('فعال‌سازی اعلان ناموفق بود؛ تنظیمات اعلان گوشی را بررسی کن.');
+                refreshNativeAlarmStatus();
             }
         }
 
@@ -1273,13 +1340,30 @@
             } catch (e) {}
         }
 
-        function testAlarmNow() {
-            enableAudioAndNotifications();
-            triggerStudyAlarm(
-                'start',
+        async function testAlarmNow() {
+            if (isNativeAndroidApp()) {
+                const bridge = window.NativeStudyAlarmBridge;
+                if (!bridge?.scheduleTest) {
+                    showToast('آزمایشگر اعلان اندروید در دسترس نیست.');
+                    return;
+                }
+                try {
+                    const result = await bridge.scheduleTest();
+                    if (result.permissionDenied) showToast('ابتدا از دکمه زنگ بالای صفحه مجوز اعلان را فعال کن.');
+                    else if (result.notificationsDisabled) {
+                        await bridge.openNotificationSettings(false);
+                        showToast('اعلان‌های برنامه خاموش‌اند؛ آن‌ها را در تنظیمات روشن کن.');
+                    } else showToast('اعلان آزمایشی برای ۱۵ ثانیه دیگر تنظیم شد؛ برنامه را ببند و منتظر بمان.');
+                } catch (error) {
+                    console.error('Native notification test failed:', error);
+                    showToast('زمان‌بندی اعلان آزمایشی ناموفق بود.');
+                }
+                return;
+            }
+            await enableAudioAndNotifications();
+            triggerStudyAlarm('start',
                 { id: 'test-' + Date.now(), startTime: getCurrentHHMM(), duration: 45, topic: 'تست صدای زنگ و اعلان' },
-                'برنامه درسی'
-            );
+                'برنامه درسی');
         }
 
         function getCurrentHHMM() {
@@ -1388,7 +1472,12 @@
             if (!alarmWatcherInterval) alarmWatcherInterval = setInterval(checkScheduledAlarms, 5000);
             if (!alarmVisibilityListenerAdded) {
                 document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible') checkScheduledAlarms();
+                    if (document.visibilityState === 'visible') {
+                    checkScheduledAlarms();
+                    refreshNativeAlarmStatus().then(status => {
+                        if (status?.displayPermission === 'granted' && status.notificationsEnabled !== false) queueNativeStudyAlarmSync();
+                    });
+                }
                 });
                 alarmVisibilityListenerAdded = true;
             }
@@ -1481,6 +1570,7 @@
             setRandomQuote();
             startAlarmWatcher();
             queueNativeStudyAlarmSync();
+            refreshNativeAlarmStatus();
             if (typeof lucide !== 'undefined') lucide.createIcons();
         }
 
