@@ -148,6 +148,15 @@
                 <div id="exam-countdown-list" class="space-y-2"><div class="text-center text-xs text-slate-400 py-3">هنوز امتحانی ثبت نکرده‌ای.</div></div>
             </section>
 
+            <!-- زنجیره استمرار مطالعه: فقط بر اساس دقایق واقعی ثبت‌شده -->
+            <section class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2"><span class="w-9 h-9 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-500 flex items-center justify-center"><i data-lucide="flame" class="w-5 h-5"></i></span><div><h2 class="text-sm font-extrabold">زنجیره استمرار مطالعه</h2><p class="text-[10px] text-slate-400 mt-0.5">بر اساس زمان واقعی مطالعه، نه تیک انجام برنامه</p></div></div>
+                    <div class="text-left"><strong id="study-streak-count" class="text-xl font-extrabold text-amber-500">۰</strong><span class="text-[10px] text-slate-400 block">روز پیاپی</span></div>
+                </div>
+                <p id="study-streak-caption" class="text-xs text-slate-500 dark:text-slate-400">با ثبت مطالعهٔ واقعی، زنجیره‌ات را بساز.</p>
+            </section>
+
             <div class="bg-white dark:bg-surface-cardDark p-3 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
                 <div class="flex items-center justify-between mb-2 px-1 gap-1">
                     <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">برنامه هفتگی</span>
@@ -240,6 +249,15 @@
 
         <!-- تب ۳: آنالیز -->
         <section id="tab-analytics" class="tab-content hidden space-y-4">
+            <section class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between gap-2"><h3 class="text-sm font-extrabold">گزارش تصویری و مربی هوشمند</h3><span class="text-[10px] text-slate-400">تحلیل محلی</span></div>
+                <div id="smart-coach-insights" class="space-y-2 text-xs text-slate-600 dark:text-slate-300"><p>تحلیل آمار ثبت‌شدهٔ مطالعه...</p></div>
+                <div class="grid grid-cols-3 gap-2 pt-1">
+                    <button onclick="exportStudyReport('day')" class="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 rounded-xl py-2.5 text-[11px] font-bold">گزارش روزانه PNG</button>
+                    <button onclick="exportStudyReport('week')" class="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 rounded-xl py-2.5 text-[11px] font-bold">گزارش هفتگی PNG</button>
+                    <button onclick="exportStudyReport('month')" class="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 rounded-xl py-2.5 text-[11px] font-bold">گزارش ماهانه PNG</button>
+                </div>
+            </section>
             <div class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
                 <div class="flex items-center justify-between mb-3">
                     <h3 class="text-sm font-bold">نمودار مطالعه هفتگی (دقیقه)</h3>
@@ -930,6 +948,8 @@
             renderWeekStrip();
             renderTasksForSelectedDate();
             renderExamCountdowns();
+            renderStudyStreak();
+            renderSmartCoachInsights();
             populateSubjectDropdowns();
             renderSubjectsTags();
             updateGamificationUI();
@@ -1714,7 +1734,110 @@
         let dailyStudyChartInstance = null;
         let analyticsSelectedDateStr = null;
 
+        function getDailyActualStudyMinutes(date) {
+            return (appState.tasksByDate[date] || []).reduce((sum, task) => sum + getActualStudyMinutes(task), 0);
+        }
+
+        function renderStudyStreak() {
+            const countEl = document.getElementById('study-streak-count');
+            const captionEl = document.getElementById('study-streak-caption');
+            if (!countEl || !captionEl) return;
+            const today = getTodayDateStr();
+            let cursor = calendarDayIndex(today);
+            let streak = 0;
+            // A streak may continue through today before any study is logged.
+            if (getDailyActualStudyMinutes(today) <= 0) cursor--;
+            for (let i = 0; i < 3660; i++, cursor--) {
+                const date = new Date(cursor * 86400000).toISOString().slice(0, 10);
+                if (getDailyActualStudyMinutes(date) <= 0) break;
+                streak++;
+            }
+            countEl.textContent = toPersianNum(streak);
+            captionEl.textContent = streak
+                ? 'عالیه! زنجیره‌ات بر پایهٔ مطالعهٔ واقعی ادامه دارد.'
+                : 'هنوز زنجیره‌ای ثبت نشده؛ حتی یک جلسهٔ کوتاه هم شروع خوبی است.';
+        }
+
+        function renderSmartCoachInsights() {
+            const box = document.getElementById('smart-coach-insights');
+            if (!box) return;
+            const today = getTodayDateStr();
+            const dates = getCurrentWeekDays().map(day => day.iso);
+            const weekMinutes = dates.reduce((sum, date) => sum + getDailyActualStudyMinutes(date), 0);
+            const activeDays = dates.filter(date => getDailyActualStudyMinutes(date) > 0).length;
+            const perSubject = appState.subjects.map(subject => ({
+                name: subject.name,
+                minutes: Object.entries(appState.tasksByDate).reduce((sum, [date, tasks]) =>
+                    sum + (tasks || []).filter(task => task.subjectId === subject.id).reduce((n, task) => n + getActualStudyMinutes(task), 0), 0)
+            })).sort((a, b) => a.minutes - b.minutes);
+            const lines = [];
+            lines.push('این هفته ' + toPersianNum(weekMinutes) + ' دقیقه مطالعهٔ واقعی در ' + toPersianNum(activeDays) + ' روز ثبت کرده‌ای.');
+            if (!weekMinutes) lines.push('پیشنهاد: امروز یک بازهٔ کوتاه و قابل انجام ثبت کن و زمان واقعی آن را بعد از مطالعه وارد کن.');
+            else if (activeDays < 3) lines.push('پیشنهاد: برای منظم‌تر شدن، مطالعه را در چند روز دیگر هفته هم پخش کن.');
+            else lines.push('پیشنهاد: همین نظم را حفظ کن و بین درس‌ها تعادل ایجاد کن.');
+            if (perSubject.length > 1 && perSubject[perSubject.length - 1].minutes > 0 && perSubject[0].minutes === 0) {
+                lines.push('هنوز برای درس «' + perSubject[0].name + '» زمان مطالعه‌ای ثبت نشده؛ در برنامهٔ بعدی به آن توجه کن.');
+            }
+            box.innerHTML = lines.map(line => '<p class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 leading-6">' + escapeHTML(line) + '</p>').join('');
+        }
+
+        function exportStudyReport(period) {
+            const today = getTodayDateStr();
+            const todayDate = new Date(today + 'T12:00:00');
+            let start = new Date(todayDate), end = new Date(todayDate), title = 'گزارش روزانه';
+            if (period === 'week') {
+                const offset = (todayDate.getDay() + 1) % 7;
+                start.setDate(start.getDate() - offset);
+                end = new Date(start); end.setDate(end.getDate() + 6);
+                title = 'گزارش هفتگی';
+            } else if (period === 'month') {
+                start = new Date(todayDate.getFullYear(), todayDate.getMonth(), 1, 12);
+                end = new Date(todayDate.getFullYear(), todayDate.getMonth() + 1, 0, 12);
+                title = 'گزارش ماهانه';
+            }
+            const rows = [];
+            let totalMinutes = 0, activeDays = 0, totalTests = 0;
+            for (let date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
+                const iso = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+                const tasks = appState.tasksByDate[iso] || [];
+                const minutes = tasks.reduce((sum, task) => sum + getActualStudyMinutes(task), 0);
+                const tests = tasks.reduce((sum, task) => sum + Number(task.testTotal || 0), 0);
+                totalMinutes += minutes; totalTests += tests;
+                if (minutes > 0) activeDays++;
+                if (minutes > 0 || tests > 0) rows.push(formatJalaliShort(new Date(iso + 'T12:00:00')) + '  |  ' + toPersianNum(minutes) + ' دقیقه مطالعه  |  ' + toPersianNum(tests) + ' تست');
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = 1080; canvas.height = 1350;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) { showToast('ساخت تصویر گزارش ممکن نشد.'); return; }
+            ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#312e81'; ctx.font = 'bold 54px Vazirmatn, sans-serif'; ctx.textAlign = 'right'; ctx.direction = 'rtl';
+            ctx.fillText('دستیار هوشمند مطالعه', 990, 120);
+            ctx.font = 'bold 46px Vazirmatn, sans-serif'; ctx.fillText(title, 990, 205);
+            ctx.fillStyle = '#334155'; ctx.font = '32px Vazirmatn, sans-serif';
+            ctx.fillText('بازه: ' + formatJalaliShort(start) + ' تا ' + formatJalaliShort(end), 990, 280);
+            ctx.fillText('مطالعهٔ واقعی: ' + toPersianNum(totalMinutes) + ' دقیقه', 990, 365);
+            ctx.fillText('روزهای فعال: ' + toPersianNum(activeDays) + '  |  تست‌ها: ' + toPersianNum(totalTests), 990, 425);
+            ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(80, 480); ctx.lineTo(1000, 480); ctx.stroke();
+            ctx.font = '28px Vazirmatn, sans-serif'; ctx.fillStyle = '#334155';
+            let y = 545;
+            rows.slice(0, 18).forEach(row => { ctx.fillText(row, 990, y); y += 42; });
+            if (!rows.length) { ctx.fillText('در این بازه هنوز مطالعه یا تستی ثبت نشده است.', 990, y); }
+            ctx.fillStyle = '#64748b'; ctx.font = '22px Vazirmatn, sans-serif';
+            ctx.fillText('این گزارش بر اساس اطلاعات ثبت‌شده در همین برنامه تهیه شده است.', 990, 1280);
+            canvas.toBlob(blob => {
+                if (!blob) { showToast('ساخت تصویر گزارش ناموفق بود.'); return; }
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url; link.download = 'Study_Report_' + period + '_' + today + '.png';
+                document.body.appendChild(link); link.click(); link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
+                showToast('تصویر گزارش آماده شد؛ اگر فونت فارسی کامل نبود، یک‌بار دیگر پس از بارگذاری صفحه امتحان کن.');
+            }, 'image/png');
+        }
+
         function renderAnalyticsCharts() {
+            renderSmartCoachInsights();
             if (typeof Chart === 'undefined') return;
             const weekDays = getCurrentWeekDays();
             const labels = weekDays.map(d => d.fullName);
