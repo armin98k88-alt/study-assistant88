@@ -55,8 +55,8 @@
       .slice(0,450).map(item=>({...item,channelId:CHANNEL_ID,isExactNotification:status.exactAllowed,foreground:false}));
     const result=await plugin.schedule({notifications:safe});
     const ids=safe.map(item=>item.id), keep=new Set(ids);
-    const cleanupIds = [...new Set([...previousIds.filter(id=>!keep.has(id)), ...ids.filter(id=>previousIds.includes(id))])];
-    if(cleanupIds.length) await plugin.cancel({notifications:cleanupIds.map(id=>({id}))});
+    const obsoleteIds = previousIds.filter(id => !keep.has(id));
+    if (obsoleteIds.length) await plugin.cancel({notifications: obsoleteIds.map(id => ({id}))});
     localStorage.setItem(STORAGE_KEY,JSON.stringify(ids));
     localStorage.setItem('study_assistant_native_alarm_ids_v1','[]');
     let pendingCount=ids.length;
