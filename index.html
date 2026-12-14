@@ -694,7 +694,7 @@
                         testTotal: Math.max(0, Math.min(100000, Math.floor(Number(t.testTotal) || 0))), testCorrect: Math.max(0, Math.min(100000, Math.floor(Number(t.testCorrect) || 0))),
                         testWrong: Math.max(0, Math.min(100000, Math.floor(Number(t.testWrong) || 0))), testPercent: Math.max(-33, Math.min(100, Number(t.testPercent) || 0)),
                         isReviewTask: Boolean(t.isReviewTask), sourceTaskId: typeof t.sourceTaskId === 'string' ? t.sourceTaskId.slice(0, 100) : '',
-                        reviewStage: Number.isInteger(t.reviewStage) && t.reviewStage >= 1 && t.reviewStage <= 4 ? t.reviewStage : 0
+                        reviewStage: Number.isInteger(t.reviewStage) && t.reviewStage >= 1 && t.reviewStage <= 100 ? t.reviewStage : 0
                     }));
                 });
             }
@@ -2463,7 +2463,7 @@
                 task.completed = true;
                 addPoints(20);
             }
-            if (!task.isReviewTask && actualMinutes > 0) scheduleSpacedRepetitionReviews(task, selectedDateStr);
+            // New study records now create one smart topic; legacy review tasks remain preserved.
             if (!task.isReviewTask && actualMinutes > 0) attachStudyToReviewTopic(task, selectedDateStr);
 
             persistData();
