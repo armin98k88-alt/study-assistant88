@@ -3027,6 +3027,7 @@
             Object.values(appState.tasksByDate).forEach(list => list.forEach(task => { if (task.subjectId === id) task.subjectId = ''; }));
             // Keep related exams intact; show their subject as deleted rather than losing the exam.
             (appState.exams || []).forEach(exam => { if (exam.subjectId === id) exam.subjectId = ''; });
+            (appState.reviewTopics || []).forEach(topic => { if (topic.subjectId === id) topic.subjectId = ''; });
             persistData();
             populateSubjectDropdowns();
             renderSubjectsTags();
@@ -3093,6 +3094,7 @@
                     if (typeof topic.createdAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(topic.createdAt) || !Number.isFinite(Date.parse(topic.createdAt + 'T00:00:00Z'))) return 'تاریخ ایجاد موضوع مرور نامعتبر است';
                     if (topic.mastery !== '' && !['difficult', 'moderate', 'mastered'].includes(topic.mastery)) return 'وضعیت تسلط موضوع مرور نامعتبر است';
                     if (!Number.isInteger(topic.intervalDays) || topic.intervalDays < 1 || topic.intervalDays > 30) return 'فاصله مرور نامعتبر است';
+                    if (topic.reviewStage !== undefined && (!Number.isInteger(topic.reviewStage) || topic.reviewStage < 0 || topic.reviewStage > 100)) return 'مرحله مرور موضوع نامعتبر است';
                     if (typeof topic.nextReviewDate !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(topic.nextReviewDate) || !Number.isFinite(Date.parse(topic.nextReviewDate + 'T00:00:00Z'))) return 'تاریخ مرور بعدی نامعتبر است';
                     if (topic.lastReviewedAt !== null && (typeof topic.lastReviewedAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(topic.lastReviewedAt) || !Number.isFinite(Date.parse(topic.lastReviewedAt + 'T00:00:00Z')))) return 'تاریخ آخرین مرور نامعتبر است';
                     topicIds.add(topic.id);
