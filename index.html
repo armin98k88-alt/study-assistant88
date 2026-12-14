@@ -1819,7 +1819,7 @@
             const subject = appState.subjects.find(item => item.id === task.subjectId) || { name: 'عمومی' };
             const status = date < today ? 'عقب‌افتاده' : date === today ? 'امروز' : formatJalaliShort(new Date(date + 'T12:00:00'));
             const statusClass = date < today ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300' : 'text-violet-700 bg-violet-50 dark:bg-violet-950/40 dark:text-violet-300';
-            container.innerHTML = '<button type="button" onclick="openReviewDate(\\'' + escapeHTML(date) + '\\')" class="w-full flex items-center justify-between gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 px-3 py-2 text-right hover:border-violet-300 dark:hover:border-violet-700 transition">' +
+            container.innerHTML = '<button type="button" onclick="openReviewDate(\'' + escapeHTML(date) + '\')" class="w-full flex items-center justify-between gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 px-3 py-2 text-right hover:border-violet-300 dark:hover:border-violet-700 transition">' +
                 '<span class="min-w-0 flex-1"><span class="block text-xs font-bold truncate">' + escapeHTML(task.topic || 'مرور درس') + '</span><span class="block text-[10px] text-slate-400 mt-0.5">' + escapeHTML(subject.name) + ' · مرحله ' + toPersianNum(task.reviewStage || 1) + ' از ۴</span></span>' +
                 '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg ' + statusClass + '">' + escapeHTML(status) + '</span></button>';
         }
