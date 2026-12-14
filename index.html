@@ -2305,16 +2305,45 @@
             showToast('موضوع مرور ثبت شد.');
         }
 
+        function getReviewExamPriority(topic) {
+            const today = getTodayDateStr();
+            const matching = (appState.exams || []).filter(exam =>
+                exam.date >= today && (exam.subjectId === topic.subjectId || exam.subjectId === '')
+            ).sort((a, b) => a.date.localeCompare(b.date));
+            if (!matching.length) return null;
+            const exam = matching[0];
+            return { exam, days: calendarDayIndex(exam.date) - calendarDayIndex(today) };
+        }
+
+        function getReviewUrgencyRank(topic) {
+            const today = getTodayDateStr();
+            const overdue = topic.nextReviewDate < today;
+            const examPriority = getReviewExamPriority(topic);
+            const weakness = topic.mastery === 'difficult' ? 0 : topic.mastery === 'moderate' ? 1 : topic.mastery === 'mastered' ? 2 : 1;
+            return {
+                overdue: overdue ? 0 : 1,
+                examDays: examPriority ? examPriority.days : 9999,
+                weakness,
+                dueDate: topic.nextReviewDate
+            };
+        }
+
         function renderReviewCenter() {
             const list = document.getElementById('review-center-topic-list');
             const history = document.getElementById('review-center-history');
             if (!list || !history) return;
-            const active = (appState.reviewTopics || []).filter(topic => topic.status === 'active').sort((a, b) => a.nextReviewDate.localeCompare(b.nextReviewDate));
+            const active = (appState.reviewTopics || []).filter(topic => topic.status === 'active').sort((a, b) => {
+                const pa = getReviewUrgencyRank(a), pb = getReviewUrgencyRank(b);
+                return pa.overdue - pb.overdue || pa.examDays - pb.examDays ||
+                    pa.weakness - pb.weakness || pa.dueDate.localeCompare(pb.dueDate);
+            });
             list.innerHTML = active.length ? active.map(topic => {
                 const subject = appState.subjects.find(item => item.id === topic.subjectId) || { name: 'درس حذف‌شده' };
                 const due = topic.nextReviewDate < getTodayDateStr() ? 'عقب‌افتاده' : topic.nextReviewDate === getTodayDateStr() ? 'امروز' : formatJalaliShort(new Date(topic.nextReviewDate + 'T12:00:00'));
+                const examPriority = getReviewExamPriority(topic);
+                const examHint = examPriority ? (examPriority.days === 0 ? 'امتحان امروز' : examPriority.days === 1 ? 'امتحان فردا' : 'امتحان ' + toPersianNum(examPriority.days) + ' روز دیگر') : '';
                 return '<article class="rounded-2xl border border-slate-100 dark:border-slate-800 p-3 space-y-2">' +
-                    '<div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-xs font-bold">' + escapeHTML(topic.title) + '</p><p class="text-[10px] text-slate-400 mt-1">' + escapeHTML(subject.name) + ' · ' + escapeHTML(due) + '</p></div><span class="text-[10px] rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 px-2 py-1">' + toPersianNum(topic.intervalDays) + ' روز</span></div>' +
+                    '<div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-xs font-bold">' + escapeHTML(topic.title) + '</p><p class="text-[10px] text-slate-400 mt-1">' + escapeHTML(subject.name) + ' · ' + escapeHTML(due) + '</p>' + (examHint ? '<p class="text-[10px] text-rose-600 dark:text-rose-300 mt-1">' + escapeHTML(examHint) + ' · ' + escapeHTML(examPriority.exam.title) + '</p>' : '') + '</div><span class="text-[10px] rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 px-2 py-1">' + toPersianNum(topic.intervalDays) + ' روز</span></div>' +
                     '<div class="grid grid-cols-3 gap-1.5"><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'difficult\')" class="rounded-xl bg-rose-50 text-rose-700 py-2 text-[10px] font-bold">سخت بود</button><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'moderate\')" class="rounded-xl bg-amber-50 text-amber-700 py-2 text-[10px] font-bold">متوسط</button><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'mastered\')" class="rounded-xl bg-emerald-50 text-emerald-700 py-2 text-[10px] font-bold">مسلطم</button></div>' +
                     '</article>';
             }).join('') : '<p class="text-xs text-slate-400 text-center py-4">هنوز موضوعی برای مرور ثبت نشده است.</p>';
