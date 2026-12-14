@@ -875,8 +875,8 @@
             // Smart review reminders share the existing notification bridge.
             // Stable IDs let each topic update its own reminder without touching study alarms.
             (appState.reviewTopics || []).forEach(topic => {
-                if (topic.status !== 'active' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(topic.nextReviewDate || '')) return;
-                const dateParts = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(topic.nextReviewDate);
+                if (topic.status !== 'active' || !/^\d{4}-\d{2}-\d{2}$/.test(topic.nextReviewDate || '')) return;
+                const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(topic.nextReviewDate);
                 if (!dateParts) return;
                 const reviewAt = new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]), 9, 0, 0, 0);
                 const timestamp = reviewAt.getTime();
