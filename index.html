@@ -2898,8 +2898,27 @@
                 end = new Date(start); end.setDate(end.getDate() + 6);
                 title = 'گزارش هفتگی'; periodLabel = 'جمع‌بندی هفت روز';
             } else if (period === 'month') {
-                start = new Date(todayDate.getFullYear(), todayDate.getMonth(), 1, 12);
-                end = new Date(todayDate.getFullYear(), todayDate.getMonth() + 1, 0, 12);
+                // App dates are Gregorian ISO keys, but the report month follows the Persian calendar.
+                const persianMonthKey = date => {
+                    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
+                        year: 'numeric', month: 'numeric'
+                    }).formatToParts(date);
+                    const year = parts.find(part => part.type === 'year')?.value || '';
+                    const month = parts.find(part => part.type === 'month')?.value || '';
+                    return year + '-' + month;
+                };
+                start = new Date(todayDate);
+                while (start.getDate() > 1) {
+                    const previous = new Date(start); previous.setDate(previous.getDate() - 1);
+                    if (persianMonthKey(previous) !== persianMonthKey(todayDate)) break;
+                    start = previous;
+                }
+                end = new Date(start);
+                while (true) {
+                    const next = new Date(end); next.setDate(next.getDate() + 1);
+                    if (persianMonthKey(next) !== persianMonthKey(todayDate)) break;
+                    end = next;
+                }
                 title = 'گزارش ماهانه'; periodLabel = 'کارنامه این ماه';
             }
 
