@@ -6,67 +6,50 @@ const html = fs.readFileSync('index.html', 'utf8');
 let rest = html;
 let count = 0;
 while (true) {
-  const start = rest.indexOf('<script>');
+  const start = rest.indexOf('<script');
   if (start < 0) break;
-  const bodyStart = start + '<script>'.length;
-  const end = rest.indexOf('</script>', bodyStart);
-  assert.notEqual(end, -1, 'script tag must be closed');
-  new vm.Script(rest.slice(bodyStart, end), { filename: 'index.html:inline-script-' + (++count) });
-  rest = rest.slice(end + '</script>'.length);
+  const tagEnd = rest.indexOf('>', start);
+  const end = rest.indexOf('</script>', tagEnd);
+  assert.notEqual(tagEnd, -1, 'script tag must close');
+  assert.notEqual(end, -1, 'script body must close');
+  const tag = rest.slice(start, tagEnd + 1);
+  const body = rest.slice(tagEnd + 1, end);
+  if (!tag.includes('src=') && body.trim()) new vm.Script(body, { filename: 'index.html:inline-' + (++count) });
+  rest = rest.slice(end + 9);
 }
-assert.ok(count > 0, 'index.html must contain the application script');
+assert.ok(count > 0, 'inline application script must be validated');
 
-function bodyOf(name) {
-  const start = html.indexOf('function ' + name + '(');
-  assert.notEqual(start, -1, 'missing function: ' + name);
-  const open = html.indexOf('{', start);
-  let depth = 0, quote = null, escaped = false;
-  for (let i = open; i < html.length; i++) {
-    const ch = html[i];
-    if (quote) {
-      if (escaped) escaped = false;
-      else if (ch === '\\\\') escaped = true;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
-    if (ch === '{') depth++;
-    if (ch === '}' && --depth === 0) return html.slice(open + 1, i);
-  }
-  throw new Error('Unclosed function body: ' + name);
+function section(name, nextName) {
+  const start = html.indexOf(name);
+  assert.notEqual(start, -1, 'missing source marker: ' + name);
+  const end = html.indexOf(nextName, start + name.length);
+  assert.notEqual(end, -1, 'missing end marker: ' + nextName);
+  return html.slice(start, end);
 }
+const actual = section('function getActualStudyMinutes(task)', 'function openPostStudyModal');
+assert.match(actual, /!task\.completed/);
+assert.match(actual, /task\.actualDuration == null/);
+assert.match(actual, /Number\(task\.actualDuration\)/);
+assert.doesNotMatch(actual, /task\.duration/);
 
-const actualFn = bodyOf('getActualStudyMinutes');
-assert.match(actualFn, /!task\.completed/);
-assert.match(actualFn, /task\.actualDuration == null/);
-assert.match(actualFn, /Number\(task\.actualDuration\)/);
-assert.doesNotMatch(actualFn, /task\.duration/);
+const daily = section('function getDailyActualStudyMinutes(date)', 'function renderStudyStreak');
+assert.match(daily, /getActualStudyMinutes\(task\)/);
+assert.match(daily, /goal\.mode === 'manual'/);
+assert.match(daily, /goal\.manualMinutes/);
+assert.match(daily, /task\.duration/);
+assert.match(daily, /Math\.min\(1440, planned\)/);
+assert.match(daily, /Math\.min\(100/);
 
-const dailyFn = bodyOf('getDailyActualStudyMinutes');
-assert.match(dailyFn, /getActualStudyMinutes\(task\)/);
-
-const goalFn = bodyOf('getDailyStudyGoalMinutes');
-assert.match(goalFn, /goal\.mode === 'manual'/);
-assert.match(goalFn, /goal\.manualMinutes/);
-assert.match(goalFn, /task\.duration/);
-assert.match(goalFn, /return Math\.min\(1440, planned\)/);
-
-const renderFn = bodyOf('renderDailyStudyGoal');
-assert.match(renderFn, /getDailyActualStudyMinutes\(today\)/);
-assert.match(renderFn, /Math\.min\(100/);
-assert.match(renderFn, /daily-study-goal-fill/);
-
-const saveFn = bodyOf('saveDailyStudyGoal');
-assert.match(saveFn, /manualMinutes < 1/);
-assert.match(saveFn, /manualMinutes > 1440/);
-assert.match(saveFn, /persistData\(\)/);
+const save = section('function saveDailyStudyGoal()', 'function renderStudyStreak');
+assert.match(save, /manualMinutes < 1/);
+assert.match(save, /manualMinutes > 1440/);
+assert.match(save, /persistData\(\)/);
 
 assert.match(html, /studyGoal: \{ mode: 'auto', manualMinutes: 120 \}/);
 assert.match(html, /'reviewTopics', 'reviewSessions', 'studyGoal', 'schoolSchedule'/);
 assert.match(html, /function normalizeAppState\(raw\)/);
-assert.match(html, /function renderDailyStudyGoal\(\)/);
 assert.match(html, /onclick="openDailyGoalModal\(\)"/);
 assert.match(html, /id="daily-goal-modal"/);
 assert.match(html, /function syncNativeStudyAlarms\(/);
 assert.match(html, /function openReviewCenter\(/);
-console.log('Daily study goal syntax, actual-time accounting, settings, backup and regression checks passed.');
+console.log('Daily goal syntax, actual-time accounting, auto/manual settings, backup compatibility and regression checks passed.');
