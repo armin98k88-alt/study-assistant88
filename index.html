@@ -173,12 +173,12 @@
                 <p id="study-streak-caption" class="text-xs text-slate-500 dark:text-slate-400">با ثبت مطالعهٔ واقعی، زنجیره‌ات را بساز.</p>
             </section>
 
-            <!-- مرورهای فاصله‌دار آینده -->
-            <section class="bg-white dark:bg-surface-cardDark p-4 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-3">
+            <!-- کارت خلاصه مرور: فقط نزدیک‌ترین مورد برای خلوت ماندن صفحه اصلی -->
+            <section class="bg-white dark:bg-surface-cardDark p-3 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2"><span class="w-9 h-9 rounded-2xl bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-300 flex items-center justify-center"><i data-lucide="refresh-cw" class="w-5 h-5"></i></span><div><h2 class="text-sm font-extrabold">مرورهای فاصله‌دار</h2><p class="text-[10px] text-slate-400 mt-0.5">مرورهای برنامه‌ریزی‌شده در روزهای ۱، ۳، ۷ و ۳۰</p></div></div>
+                    <div class="flex items-center gap-2 min-w-0"><span class="w-9 h-9 rounded-2xl bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0"><i data-lucide="refresh-cw" class="w-5 h-5"></i></span><div class="min-w-0"><h2 class="text-sm font-extrabold">مرورهای فاصله‌دار</h2><p class="text-[10px] text-slate-400 mt-0.5">نزدیک‌ترین مرور برنامه‌ریزی‌شده</p></div></div>
                 </div>
-                <div id="upcoming-reviews-list" class="space-y-2"><p class="text-xs text-slate-400 text-center py-2">هنوز مرور آینده‌ای ثبت نشده است.</p></div>
+                <div id="upcoming-reviews-list" class="space-y-1"><p class="text-xs text-slate-400 text-center py-1">فعلاً مروری در برنامه نیست.</p></div>
             </section>
 
             <div class="bg-white dark:bg-surface-cardDark p-3 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-800">
@@ -1815,15 +1815,13 @@
                 container.innerHTML = '<p class="text-xs text-slate-400 text-center py-2">هنوز مرور آینده‌ای ثبت نشده است. پس از ثبت زمان واقعی مطالعه، مرورها اینجا نمایش داده می‌شوند.</p>';
                 return;
             }
-            const visible = reviews.slice(0, 10);
-            container.innerHTML = visible.map(({ date, task }) => {
-                const subject = appState.subjects.find(item => item.id === task.subjectId) || { name: 'عمومی' };
-                const status = date < today ? 'عقب‌افتاده' : date === today ? 'امروز' : formatJalaliShort(new Date(date + 'T12:00:00'));
-                const statusClass = date < today ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300' : 'text-violet-700 bg-violet-50 dark:bg-violet-950/40 dark:text-violet-300';
-                return '<button type="button" onclick="openReviewDate(\'' + escapeHTML(date) + '\')" class="w-full flex items-center justify-between gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 p-3 text-right hover:border-violet-300 dark:hover:border-violet-700 transition">' +
-                    '<span class="min-w-0 flex-1"><span class="block text-xs font-bold truncate">' + escapeHTML(task.topic || 'مرور درس') + '</span><span class="block text-[10px] text-slate-400 mt-1">' + escapeHTML(subject.name) + ' · مرحله ' + toPersianNum(task.reviewStage || 1) + ' از ۴</span></span>' +
-                    '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg ' + statusClass + '">' + escapeHTML(status) + '</span></button>';
-            }).join('') + (reviews.length > visible.length ? '<p class="text-[10px] text-slate-400 text-center">و ' + toPersianNum(reviews.length - visible.length) + ' مرور دیگر...</p>' : '');
+            const { date, task } = reviews[0];
+            const subject = appState.subjects.find(item => item.id === task.subjectId) || { name: 'عمومی' };
+            const status = date < today ? 'عقب‌افتاده' : date === today ? 'امروز' : formatJalaliShort(new Date(date + 'T12:00:00'));
+            const statusClass = date < today ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300' : 'text-violet-700 bg-violet-50 dark:bg-violet-950/40 dark:text-violet-300';
+            container.innerHTML = '<button type="button" onclick="openReviewDate(\\'' + escapeHTML(date) + '\\')" class="w-full flex items-center justify-between gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 px-3 py-2 text-right hover:border-violet-300 dark:hover:border-violet-700 transition">' +
+                '<span class="min-w-0 flex-1"><span class="block text-xs font-bold truncate">' + escapeHTML(task.topic || 'مرور درس') + '</span><span class="block text-[10px] text-slate-400 mt-0.5">' + escapeHTML(subject.name) + ' · مرحله ' + toPersianNum(task.reviewStage || 1) + ' از ۴</span></span>' +
+                '<span class="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg ' + statusClass + '">' + escapeHTML(status) + '</span></button>';
         }
 
         function openReviewDate(date) {
