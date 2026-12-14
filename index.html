@@ -1864,7 +1864,7 @@
             Object.entries(appState.tasksByDate || {}).forEach(([date, tasks]) => {
                 (Array.isArray(tasks) ? tasks : []).forEach(task => {
                     if (task && task.isReviewTask && !task.completed) {
-                        const cleanTitle = String(task.topic || '').replace(/^مرور فاصله‌دار:\\s*/, '').trim();
+                        const cleanTitle = String(task.topic || '').replace(/^مرور فاصله‌دار:\s*/, '').trim();
                         const linked = (appState.reviewTopics || []).some(topic =>
                             topic.status === 'active' && topic.subjectId === task.subjectId &&
                             topic.title.trim().toLocaleLowerCase('fa') === cleanTitle.toLocaleLowerCase('fa') &&
