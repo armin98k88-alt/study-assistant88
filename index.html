@@ -872,6 +872,27 @@
                 }
             }
 
+            // Smart review reminders share the existing notification bridge.
+            // Stable IDs let each topic update its own reminder without touching study alarms.
+            (appState.reviewTopics || []).forEach(topic => {
+                if (topic.status !== 'active' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(topic.nextReviewDate || '')) return;
+                const dateParts = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(topic.nextReviewDate);
+                if (!dateParts) return;
+                const reviewAt = new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]), 9, 0, 0, 0);
+                const timestamp = reviewAt.getTime();
+                if (!Number.isFinite(timestamp) || timestamp <= nowMs || timestamp > horizon) return;
+                const subject = appState.subjects.find(item => item.id === topic.subjectId) || { name: 'درس' };
+                notifications.push({
+                    id: makeNotificationId('smart-review_' + topic.id),
+                    title: 'زمان مرور مبحث فرا رسیده 📚',
+                    body: subject.name + ' · ' + topic.title,
+                    schedule: { at: reviewAt, allowWhileIdle: true },
+                    channelId: 'study-alarms',
+                    smallIcon: 'ic_stat_icon_config_sample',
+                    extra: { type: 'smart-review', topicId: topic.id, dueDate: topic.nextReviewDate }
+                });
+            });
+
             const result = await bridge.sync(notifications);
             if (result?.permissionDenied) {
                 console.warn('Notification permission is required for study alarms.');
@@ -2149,6 +2170,7 @@
             if (!appState.tasksByDate[selectedDateStr]) {
                 appState.tasksByDate[selectedDateStr] = [];
             }
+            let savedStudyTask = null;
 
             if (editingTaskId) {
                 const sourceDate = editingTaskDate || selectedDateStr;
@@ -2156,6 +2178,7 @@
                 const idx = sourceTasks.findIndex(t => t.id === editingTaskId);
                 if (idx > -1) {
                     sourceTasks[idx] = { ...sourceTasks[idx], subjectId, topic, startTime, endTime, duration };
+                    savedStudyTask = sourceTasks[idx];
                     if (sourceDate !== selectedDateStr) {
                         if (!appState.tasksByDate[selectedDateStr]) appState.tasksByDate[selectedDateStr] = [];
                         appState.tasksByDate[selectedDateStr].push(sourceTasks.splice(idx, 1)[0]);
@@ -2167,7 +2190,7 @@
                 editingTaskDate = null;
                 showToast('برنامه درسی ویرایش شد');
             } else {
-                appState.tasksByDate[selectedDateStr].push({
+                savedStudyTask = {
                     id: 'task-' + Date.now(),
                     subjectId,
                     topic,
@@ -2179,10 +2202,12 @@
                     testCorrect: 0,
                     testWrong: 0,
                     testPercent: 0
-                });
+                };
+                appState.tasksByDate[selectedDateStr].push(savedStudyTask);
                 showToast(`برنامه ثبت شد! زنگ هشدار برای ${toPersianNum(startTime)} و ${toPersianNum(endTime)} تنظیم شد ⏰`);
             }
 
+            if (savedStudyTask && !savedStudyTask.isReviewTask) attachStudyToReviewTopic(savedStudyTask, selectedDateStr);
             if (!audioUnlocked) enableAudioAndNotifications();
 
             persistData();
@@ -2308,7 +2333,7 @@
         }
 
         function addLocalDays(dateString, days) {
-            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateString) || !Number.isInteger(days)) return getTodayDateStr();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString) || !Number.isInteger(days)) return getTodayDateStr();
             const date = new Date(dateString + 'T12:00:00');
             if (!Number.isFinite(date.getTime())) return getTodayDateStr();
             date.setDate(date.getDate() + days);
@@ -2382,7 +2407,7 @@
         function addManualReviewTopic(subjectId, title, firstReviewDate) {
             const cleanTitle = String(title || '').trim().slice(0, 150);
             if (!cleanTitle || !appState.subjects.some(subject => subject.id === subjectId)) return false;
-            if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(firstReviewDate) || !Number.isFinite(Date.parse(firstReviewDate + 'T12:00:00'))) return false;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(firstReviewDate) || !Number.isFinite(Date.parse(firstReviewDate + 'T12:00:00'))) return false;
             const existing = findReviewTopic(subjectId, cleanTitle);
             if (existing) {
                 existing.nextReviewDate = existing.nextReviewDate < firstReviewDate ? existing.nextReviewDate : firstReviewDate;
@@ -3091,12 +3116,12 @@
                     if (typeof topic.title !== 'string' || !topic.title.trim() || topic.title.length > 150) return 'عنوان یکی از موضوع‌های مرور نامعتبر است';
                     if (!['study', 'manual'].includes(topic.source) || !['active', 'archived'].includes(topic.status)) return 'وضعیت یا منبع یکی از موضوع‌های مرور نامعتبر است';
                     if (!Array.isArray(topic.sourceTaskIds) || topic.sourceTaskIds.length > 200 || topic.sourceTaskIds.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(id))) return 'سوابق مطالعه متصل به موضوع مرور نامعتبر است';
-                    if (typeof topic.createdAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(topic.createdAt) || !Number.isFinite(Date.parse(topic.createdAt + 'T00:00:00Z'))) return 'تاریخ ایجاد موضوع مرور نامعتبر است';
+                    if (typeof topic.createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(topic.createdAt) || !Number.isFinite(Date.parse(topic.createdAt + 'T00:00:00Z'))) return 'تاریخ ایجاد موضوع مرور نامعتبر است';
                     if (topic.mastery !== '' && !['difficult', 'moderate', 'mastered'].includes(topic.mastery)) return 'وضعیت تسلط موضوع مرور نامعتبر است';
                     if (!Number.isInteger(topic.intervalDays) || topic.intervalDays < 1 || topic.intervalDays > 30) return 'فاصله مرور نامعتبر است';
                     if (topic.reviewStage !== undefined && (!Number.isInteger(topic.reviewStage) || topic.reviewStage < 0 || topic.reviewStage > 100)) return 'مرحله مرور موضوع نامعتبر است';
-                    if (typeof topic.nextReviewDate !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(topic.nextReviewDate) || !Number.isFinite(Date.parse(topic.nextReviewDate + 'T00:00:00Z'))) return 'تاریخ مرور بعدی نامعتبر است';
-                    if (topic.lastReviewedAt !== null && (typeof topic.lastReviewedAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(topic.lastReviewedAt) || !Number.isFinite(Date.parse(topic.lastReviewedAt + 'T00:00:00Z')))) return 'تاریخ آخرین مرور نامعتبر است';
+                    if (typeof topic.nextReviewDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(topic.nextReviewDate) || !Number.isFinite(Date.parse(topic.nextReviewDate + 'T00:00:00Z'))) return 'تاریخ مرور بعدی نامعتبر است';
+                    if (topic.lastReviewedAt !== null && (typeof topic.lastReviewedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(topic.lastReviewedAt) || !Number.isFinite(Date.parse(topic.lastReviewedAt + 'T00:00:00Z')))) return 'تاریخ آخرین مرور نامعتبر است';
                     topicIds.add(topic.id);
                 }
             }
@@ -3108,7 +3133,7 @@
                     if (!isObject(session) || !onlyKeys(session, ['id', 'topicId', 'dueDate', 'completedAt', 'result', 'stage', 'intervalDays'])) return 'ساختار یکی از سوابق مرور نامعتبر است';
                     if (typeof session.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(session.id) || sessionIds.has(session.id)) return 'شناسه سوابق مرور نامعتبر یا تکراری است';
                     if (typeof session.topicId !== 'string' || !topicIds.has(session.topicId)) return 'موضوع یکی از سوابق مرور پیدا نشد';
-                    for (const key of ['dueDate', 'completedAt']) if (typeof session[key] !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(session[key]) || !Number.isFinite(Date.parse(session[key] + 'T00:00:00Z'))) return 'تاریخ یکی از سوابق مرور نامعتبر است';
+                    for (const key of ['dueDate', 'completedAt']) if (typeof session[key] !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(session[key]) || !Number.isFinite(Date.parse(session[key] + 'T00:00:00Z'))) return 'تاریخ یکی از سوابق مرور نامعتبر است';
                     if (!['difficult', 'moderate', 'mastered'].includes(session.result)) return 'نتیجه یکی از مرورها نامعتبر است';
                     if (!Number.isInteger(session.stage) || session.stage < 1 || session.stage > 100) return 'مرحله یکی از مرورها نامعتبر است';
                     if (!Number.isInteger(session.intervalDays) || session.intervalDays < 1 || session.intervalDays > 30) return 'فاصله یکی از مرورها نامعتبر است';
