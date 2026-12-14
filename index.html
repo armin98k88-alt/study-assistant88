@@ -627,6 +627,29 @@
         </section>
     </div>
 
+    <!-- مرکز مرور هوشمند نسخه ۳.۷ -->
+    <div id="review-center-modal" class="fixed inset-0 z-[58] hidden bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <section class="bg-white dark:bg-slate-900 w-full max-w-lg max-h-[88vh] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl border-t sm:border border-slate-200 dark:border-slate-800">
+            <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+                <div><h2 class="text-base font-extrabold">مرکز مرور هوشمند</h2><p class="text-[10px] text-slate-400 mt-1">موضوع‌ها، مرورهای پیش‌رو و میزان تسلط</p></div>
+                <button type="button" onclick="closeReviewCenter()" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800" aria-label="بستن"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="overflow-y-auto p-4 space-y-4">
+                <div class="rounded-2xl bg-violet-50 dark:bg-violet-950/30 p-3 space-y-3">
+                    <h3 class="text-xs font-extrabold">افزودن موضوع برای مرور</h3>
+                    <select id="review-subject-select" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-xs"></select>
+                    <input id="review-topic-title" type="text" maxlength="150" placeholder="عنوان دقیق مبحث (مثلاً فصل ۲، درس ۱)" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-xs">
+                    <label class="block text-[10px] text-slate-500">تاریخ اولین مرور</label>
+                    <input id="review-first-date" type="date" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-xs" dir="ltr">
+                    <button type="button" onclick="submitManualReviewTopic()" class="w-full bg-violet-600 text-white rounded-xl py-3 text-xs font-bold">افزودن موضوع</button>
+                    <p class="text-[10px] text-slate-500">اگر همین مبحث برای این درس وجود داشته باشد، موضوع تکراری ساخته نمی‌شود.</p>
+                </div>
+                <div><h3 class="text-sm font-extrabold mb-2">موضوع‌های فعال</h3><div id="review-center-topic-list" class="space-y-2"></div></div>
+                <div><h3 class="text-sm font-extrabold mb-2">تاریخچه مرورها</h3><div id="review-center-history" class="space-y-2"></div></div>
+            </div>
+        </section>
+    </div>
+
     <!-- پیام Toast -->
     <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl transition-all">
         پیام سیستم
@@ -686,6 +709,7 @@
                 status: x.status, createdAt: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.createdAt || '') ? x.createdAt : getTodayDateStr(),
                 mastery: ['difficult', 'moderate', 'mastered'].includes(x.mastery) ? x.mastery : '',
                 intervalDays: Number.isInteger(x.intervalDays) ? Math.max(1, Math.min(30, x.intervalDays)) : 1,
+                reviewStage: Number.isInteger(x.reviewStage) ? Math.max(0, Math.min(100, x.reviewStage)) : 0,
                 nextReviewDate: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.nextReviewDate || '') ? x.nextReviewDate : getTodayDateStr(),
                 lastReviewedAt: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.lastReviewedAt || '') ? x.lastReviewedAt : null
             })) : [];
@@ -2207,6 +2231,59 @@
             return rounded;
         }
 
+        function openReviewCenter() {
+            const modal = document.getElementById('review-center-modal');
+            const subjectSelect = document.getElementById('review-subject-select');
+            subjectSelect.innerHTML = appState.subjects.map(subject => '<option value="' + escapeHTML(subject.id) + '">' + escapeHTML(subject.name) + '</option>').join('');
+            document.getElementById('review-first-date').value = getTodayDateStr();
+            renderReviewCenter();
+            modal.classList.remove('hidden');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function closeReviewCenter() {
+            document.getElementById('review-center-modal').classList.add('hidden');
+        }
+
+        function submitManualReviewTopic() {
+            const subjectId = document.getElementById('review-subject-select').value;
+            const title = document.getElementById('review-topic-title').value;
+            const date = document.getElementById('review-first-date').value;
+            const topic = addManualReviewTopic(subjectId, title, date);
+            if (!topic) { showToast('درس، عنوان دقیق مبحث و تاریخ معتبر را وارد کن.'); return; }
+            document.getElementById('review-topic-title').value = '';
+            renderReviewCenter();
+            renderUpcomingReviews();
+            showToast('موضوع مرور ثبت شد.');
+        }
+
+        function renderReviewCenter() {
+            const list = document.getElementById('review-center-topic-list');
+            const history = document.getElementById('review-center-history');
+            if (!list || !history) return;
+            const active = (appState.reviewTopics || []).filter(topic => topic.status === 'active').sort((a, b) => a.nextReviewDate.localeCompare(b.nextReviewDate));
+            list.innerHTML = active.length ? active.map(topic => {
+                const subject = appState.subjects.find(item => item.id === topic.subjectId) || { name: 'درس حذف‌شده' };
+                const due = topic.nextReviewDate < getTodayDateStr() ? 'عقب‌افتاده' : topic.nextReviewDate === getTodayDateStr() ? 'امروز' : formatJalaliShort(new Date(topic.nextReviewDate + 'T12:00:00'));
+                return '<article class="rounded-2xl border border-slate-100 dark:border-slate-800 p-3 space-y-2">' +
+                    '<div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-xs font-bold">' + escapeHTML(topic.title) + '</p><p class="text-[10px] text-slate-400 mt-1">' + escapeHTML(subject.name) + ' · ' + escapeHTML(due) + '</p></div><span class="text-[10px] rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 px-2 py-1">' + toPersianNum(topic.intervalDays) + ' روز</span></div>' +
+                    '<div class="grid grid-cols-3 gap-1.5"><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'difficult\')" class="rounded-xl bg-rose-50 text-rose-700 py-2 text-[10px] font-bold">سخت بود</button><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'moderate\')" class="rounded-xl bg-amber-50 text-amber-700 py-2 text-[10px] font-bold">متوسط</button><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'mastered\')" class="rounded-xl bg-emerald-50 text-emerald-700 py-2 text-[10px] font-bold">مسلطم</button></div>' +
+                    '</article>';
+            }).join('') : '<p class="text-xs text-slate-400 text-center py-4">هنوز موضوعی برای مرور ثبت نشده است.</p>';
+            const sessions = (appState.reviewSessions || []).slice().reverse().slice(0, 30);
+            history.innerHTML = sessions.length ? sessions.map(session => {
+                const topic = (appState.reviewTopics || []).find(item => item.id === session.topicId);
+                const resultLabel = session.result === 'mastered' ? 'مسلط' : session.result === 'moderate' ? 'متوسط' : 'سخت';
+                return '<div class="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 py-2"><span class="text-[11px]">' + escapeHTML(topic ? topic.title : 'موضوع حذف‌شده') + '</span><span class="text-[10px] text-slate-400">' + resultLabel + ' · ' + escapeHTML(session.completedAt) + '</span></div>';
+            }).join('') : '<p class="text-xs text-slate-400 text-center py-3">هنوز سابقه‌ای ثبت نشده است.</p>';
+        }
+
+        function submitReviewRating(topicId, result) {
+            if (!recordReviewResult(topicId, result)) { showToast('ثبت نتیجه مرور انجام نشد.'); return; }
+            renderReviewCenter();
+            showToast('نتیجه مرور ذخیره شد؛ مرور بعدی برنامه‌ریزی شد.');
+        }
+
         function addLocalDays(dateString, days) {
             if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateString) || !Number.isInteger(days)) return getTodayDateStr();
             const date = new Date(dateString + 'T12:00:00');
@@ -2984,7 +3061,7 @@
                 if (!Array.isArray(data.reviewTopics) || data.reviewTopics.length > 2000) return 'فهرست موضوع‌های مرور در بکاپ معتبر نیست';
                 const topicIds = new Set();
                 for (const topic of data.reviewTopics) {
-                    if (!isObject(topic) || !onlyKeys(topic, ['id', 'subjectId', 'title', 'source', 'sourceTaskIds', 'status', 'createdAt', 'mastery', 'intervalDays', 'nextReviewDate', 'lastReviewedAt'])) return 'ساختار یکی از موضوع‌های مرور نامعتبر است';
+                    if (!isObject(topic) || !onlyKeys(topic, ['id', 'subjectId', 'title', 'source', 'sourceTaskIds', 'status', 'createdAt', 'mastery', 'intervalDays', 'reviewStage', 'nextReviewDate', 'lastReviewedAt'])) return 'ساختار یکی از موضوع‌های مرور نامعتبر است';
                     if (typeof topic.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(topic.id) || topicIds.has(topic.id)) return 'شناسه موضوع‌های مرور نامعتبر یا تکراری است';
                     if (typeof topic.subjectId !== 'string' || topic.subjectId.length > 80 || (topic.subjectId !== '' && !subjectIds.has(topic.subjectId))) return 'درس یکی از موضوع‌های مرور معتبر نیست';
                     if (typeof topic.title !== 'string' || !topic.title.trim() || topic.title.length > 150) return 'عنوان یکی از موضوع‌های مرور نامعتبر است';
