@@ -150,6 +150,16 @@
                         <span class="text-[10px] opacity-90">پیشرفت امروز</span>
                     </div>
                 </div>
+                <div class="relative z-10 mt-3 pt-2 border-t border-white/15">
+                    <div class="flex items-center justify-between gap-2">
+                        <p id="daily-study-goal-label" class="text-[11px] font-semibold text-white/95">هدف مطالعه امروز در حال محاسبه است...</p>
+                        <button type="button" onclick="openDailyGoalModal()" class="text-[10px] font-bold bg-white/15 hover:bg-white/25 px-2.5 py-1.5 rounded-lg shrink-0">تنظیم هدف</button>
+                    </div>
+                    <div class="h-1.5 rounded-full bg-white/20 overflow-hidden mt-2" role="progressbar" aria-label="پیشرفت هدف مطالعه روزانه" aria-valuemin="0" aria-valuemax="100">
+                        <div id="daily-study-goal-fill" class="h-full rounded-full bg-white transition-all duration-300" style="width:0%"></div>
+                    </div>
+                    <p id="daily-study-goal-hint" class="text-[10px] text-white/75 mt-1.5">پیشرفت بر اساس زمان واقعی مطالعه ثبت می‌شود.</p>
+                </div>
             </div>
 
             <!-- کارت شمارش معکوس امتحان‌ها - نسخه ۳ -->
@@ -651,6 +661,32 @@
         </section>
     </div>
 
+    <!-- تنظیم هدف مطالعه روزانه -->
+    <div id="daily-goal-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="daily-goal-modal-title">
+        <div class="w-full max-w-sm rounded-3xl bg-white dark:bg-surface-cardDark p-5 shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <div><h3 id="daily-goal-modal-title" class="text-base font-extrabold">هدف مطالعه روزانه</h3><p class="text-xs text-slate-500 mt-1">هدف را خودکار یا دستی تعیین کن.</p></div>
+                <button type="button" onclick="closeDailyGoalModal()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800" aria-label="بستن"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div>
+                <label for="daily-goal-mode" class="block text-xs font-bold mb-2">روش تعیین هدف</label>
+                <select id="daily-goal-mode" onchange="toggleDailyGoalMinutes()" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-3 text-sm">
+                    <option value="auto">خودکار؛ مجموع زمان برنامه امروز</option>
+                    <option value="manual">دستی؛ انتخاب زمان توسط من</option>
+                </select>
+            </div>
+            <div id="daily-goal-manual-wrap" class="hidden">
+                <label for="daily-goal-manual-minutes" class="block text-xs font-bold mb-2">هدف روزانه به دقیقه</label>
+                <input id="daily-goal-manual-minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" placeholder="مثلاً ۱۲۰" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-3 text-sm font-bold">
+                <p class="text-[11px] text-slate-500 mt-1.5">از ۱ تا ۱۴۴۰ دقیقه؛ مثلاً ۱۲۰ دقیقه برابر ۲ ساعت است.</p>
+            </div>
+            <div class="flex gap-2">
+                <button type="button" onclick="closeDailyGoalModal()" class="flex-1 rounded-xl bg-slate-100 dark:bg-slate-800 py-3 text-sm font-bold">انصراف</button>
+                <button type="button" onclick="saveDailyStudyGoal()" class="flex-1 rounded-xl bg-indigo-600 text-white py-3 text-sm font-bold">ذخیره هدف</button>
+            </div>
+        </div>
+    </div>
+
     <!-- پیام Toast -->
     <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl transition-all">
         پیام سیستم
@@ -672,6 +708,7 @@
             exams: [],
             reviewTopics: [],
             reviewSessions: [],
+            studyGoal: { mode: 'auto', manualMinutes: 120 },
             schoolSchedule: {
                 days: { sat: [], sun: [], mon: [], tue: [], wed: [] },
                 reminderTime: '22:00',
@@ -727,6 +764,12 @@
                 result: x.result, stage: x.stage, intervalDays: x.intervalDays
             })) : [];
 
+            const sourceGoal = safe.studyGoal && typeof safe.studyGoal === 'object' ? safe.studyGoal : {};
+            const studyGoal = {
+                mode: sourceGoal.mode === 'manual' ? 'manual' : 'auto',
+                manualMinutes: Number.isInteger(sourceGoal.manualMinutes) && sourceGoal.manualMinutes >= 1 && sourceGoal.manualMinutes <= 1440 ? sourceGoal.manualMinutes : 120
+            };
+
             // New school settings are optional in old saves; preserve all existing study data.
             const schoolDays = ['sat', 'sun', 'mon', 'tue', 'wed'];
             const sourceSchool = safe.schoolSchedule && typeof safe.schoolSchedule === 'object' ? safe.schoolSchedule : {};
@@ -756,7 +799,7 @@
                     schoolSchedule.packedChecked[date] = safeChecks;
                 });
             }
-            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate, exams, reviewTopics, reviewSessions, schoolSchedule };
+            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate, exams, reviewTopics, reviewSessions, studyGoal, schoolSchedule };
         }
         let appState;
         try { appState = normalizeAppState(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')); }
@@ -773,6 +816,7 @@
         function persistData() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                if (typeof renderDailyStudyGoal === 'function') renderDailyStudyGoal();
                 queueNativeStudyAlarmSync();
                 return true;
             } catch (error) {
@@ -1637,6 +1681,7 @@
             renderTasksForSelectedDate();
             renderExamCountdowns();
             renderStudyStreak();
+            renderDailyStudyGoal();
             renderSmartCoachInsights();
             populateSubjectDropdowns();
             renderSubjectsTags();
@@ -2695,6 +2740,80 @@
             return (appState.tasksByDate[date] || []).reduce((sum, task) => sum + getActualStudyMinutes(task), 0);
         }
 
+        function getDailyStudyGoalMinutes(date = getTodayDateStr()) {
+            const goal = appState.studyGoal || defaultState.studyGoal;
+            if (goal.mode === 'manual') return Number.isInteger(goal.manualMinutes) ? Math.max(1, Math.min(1440, goal.manualMinutes)) : 120;
+            const planned = (appState.tasksByDate[date] || []).reduce((sum, task) => {
+                const minutes = Number(task.duration);
+                return sum + (Number.isFinite(minutes) && minutes > 0 ? Math.min(1440, minutes) : 0);
+            }, 0);
+            return Math.min(1440, planned);
+        }
+
+        function renderDailyStudyGoal() {
+            const label = document.getElementById('daily-study-goal-label');
+            const fill = document.getElementById('daily-study-goal-fill');
+            const hint = document.getElementById('daily-study-goal-hint');
+            if (!label || !fill || !hint || !appState) return;
+            const today = getTodayDateStr();
+            const actual = getDailyActualStudyMinutes(today);
+            const goal = getDailyStudyGoalMinutes(today);
+            const modeLabel = appState.studyGoal && appState.studyGoal.mode === 'manual' ? 'هدف دستی' : 'هدف خودکار';
+            label.textContent = goal > 0
+                ? `${toPersianNum(actual)} از ${toPersianNum(goal)} دقیقه مطالعه مفید • ${modeLabel}`
+                : `${toPersianNum(actual)} دقیقه مطالعه مفید • هدف امروز تعیین نشده`;
+            const percent = goal > 0 ? Math.min(100, Math.round((actual / goal) * 100)) : 0;
+            fill.style.width = percent + '%';
+            fill.parentElement.setAttribute('aria-valuenow', String(percent));
+            hint.textContent = goal <= 0
+                ? 'برای هدف خودکار، برنامه امروز را ثبت کن یا هدف دستی بگذار.'
+                : actual >= goal
+                    ? 'آفرین! به هدف مطالعه امروز رسیدی؛ اگر خواستی ادامه بده. 🎉'
+                    : `${toPersianNum(goal - actual)} دقیقه تا رسیدن به هدف امروز باقی مانده است.`;
+        }
+
+        function openDailyGoalModal() {
+            const goal = appState.studyGoal || defaultState.studyGoal;
+            document.getElementById('daily-goal-mode').value = goal.mode === 'manual' ? 'manual' : 'auto';
+            document.getElementById('daily-goal-manual-minutes').value = String(goal.manualMinutes || 120);
+            toggleDailyGoalMinutes();
+            const modal = document.getElementById('daily-goal-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function closeDailyGoalModal() {
+            const modal = document.getElementById('daily-goal-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleDailyGoalMinutes() {
+            const manual = document.getElementById('daily-goal-mode').value === 'manual';
+            document.getElementById('daily-goal-manual-wrap').classList.toggle('hidden', !manual);
+        }
+
+        function saveDailyStudyGoal() {
+            const mode = document.getElementById('daily-goal-mode').value;
+            const previous = appState.studyGoal ? { ...appState.studyGoal } : { ...defaultState.studyGoal };
+            let manualMinutes = previous.manualMinutes || 120;
+            if (mode === 'manual') {
+                const raw = document.getElementById('daily-goal-manual-minutes').value.trim();
+                manualMinutes = Number(raw);
+                if (raw === '' || !Number.isInteger(manualMinutes) || manualMinutes < 1 || manualMinutes > 1440) {
+                    showToast('هدف دستی باید عدد صحیحی بین ۱ تا ۱۴۴۰ دقیقه باشد.');
+                    document.getElementById('daily-goal-manual-minutes').focus();
+                    return;
+                }
+            }
+            appState.studyGoal = { mode: mode === 'manual' ? 'manual' : 'auto', manualMinutes };
+            if (!persistData()) { appState.studyGoal = previous; return; }
+            closeDailyGoalModal();
+            renderDailyStudyGoal();
+            showToast(mode === 'manual' ? 'هدف دستی روزانه ذخیره شد.' : 'هدف روزانه بر اساس برنامه امروز محاسبه می‌شود.');
+        }
+
         function renderStudyStreak() {
             const countEl = document.getElementById('study-streak-count');
             const captionEl = document.getElementById('study-streak-caption');
@@ -3107,11 +3226,16 @@
             const onlyKeys = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
             const isNumberInRange = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
             if (!isObject(data)) return 'ساختار فایل بکاپ معتبر نیست';
-            if (!onlyKeys(data, ['theme', 'points', 'subjects', 'tasksByDate', 'exams', 'reviewTopics', 'reviewSessions', 'schoolSchedule'])) return 'این بکاپ شامل فیلدهای ناشناخته است؛ برای جلوگیری از حذف اطلاعات، بازیابی متوقف شد';
+            if (!onlyKeys(data, ['theme', 'points', 'subjects', 'tasksByDate', 'exams', 'reviewTopics', 'reviewSessions', 'studyGoal', 'schoolSchedule'])) return 'این بکاپ شامل فیلدهای ناشناخته است؛ برای جلوگیری از حذف اطلاعات، بازیابی متوقف شد';
             if (!Array.isArray(data.subjects) || data.subjects.length < 1 || data.subjects.length > 100) return 'فهرست درس‌های بکاپ معتبر نیست';
             if (!isObject(data.tasksByDate)) return 'ساختار برنامه‌های روزانه معتبر نیست';
             if (data.theme !== undefined && !['light', 'dark'].includes(data.theme)) return 'تنظیم پوسته در بکاپ معتبر نیست';
             if (data.points !== undefined && !isNumberInRange(data.points, 0, 1000000000)) return 'امتیازهای بکاپ معتبر نیست';
+            if (data.studyGoal !== undefined) {
+                if (!isObject(data.studyGoal) || !onlyKeys(data.studyGoal, ['mode', 'manualMinutes'])) return 'ساختار هدف مطالعه روزانه در بکاپ معتبر نیست';
+                if (!['auto', 'manual'].includes(data.studyGoal.mode)) return 'روش تعیین هدف مطالعه در بکاپ معتبر نیست';
+                if (!Number.isInteger(data.studyGoal.manualMinutes) || data.studyGoal.manualMinutes < 1 || data.studyGoal.manualMinutes > 1440) return 'مدت هدف مطالعه روزانه در بکاپ معتبر نیست';
+            }
 
             const subjectIds = new Set();
             for (const subject of data.subjects) {
