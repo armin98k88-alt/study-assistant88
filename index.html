@@ -646,6 +646,8 @@
             ],
             tasksByDate: {},
             exams: [],
+            reviewTopics: [],
+            reviewSessions: [],
             schoolSchedule: {
                 days: { sat: [], sun: [], mon: [], tue: [], wed: [] },
                 reminderTime: '22:00',
@@ -673,6 +675,32 @@
                 });
             }
             const exams = Array.isArray(safe.exams) ? safe.exams.filter(x => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x.id) && typeof x.title === 'string' && x.title.trim() && typeof x.subjectId === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Number.isFinite(Date.parse(x.date + 'T12:00:00'))).slice(0, 200).map(x => ({ id: x.id, title: x.title.trim().slice(0, 100), subjectId: x.subjectId.slice(0, 80), date: x.date })) : [];
+
+            const reviewTopics = Array.isArray(safe.reviewTopics) ? safe.reviewTopics.filter(x =>
+                x && typeof x === 'object' && typeof x.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x.id) &&
+                typeof x.subjectId === 'string' && x.subjectId.length <= 80 && typeof x.title === 'string' && x.title.trim() &&
+                ['study', 'manual'].includes(x.source) && ['active', 'archived'].includes(x.status)
+            ).slice(0, 2000).map(x => ({
+                id: x.id, subjectId: x.subjectId, title: x.title.trim().slice(0, 150), source: x.source,
+                sourceTaskIds: Array.isArray(x.sourceTaskIds) ? [...new Set(x.sourceTaskIds.filter(id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id)))].slice(0, 200) : [],
+                status: x.status, createdAt: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.createdAt || '') ? x.createdAt : getTodayDateStr(),
+                mastery: ['difficult', 'moderate', 'mastered'].includes(x.mastery) ? x.mastery : '',
+                intervalDays: Number.isInteger(x.intervalDays) ? Math.max(1, Math.min(30, x.intervalDays)) : 1,
+                nextReviewDate: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.nextReviewDate || '') ? x.nextReviewDate : getTodayDateStr(),
+                lastReviewedAt: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.lastReviewedAt || '') ? x.lastReviewedAt : null
+            })) : [];
+            const reviewTopicIds = new Set(reviewTopics.map(x => x.id));
+            const reviewSessions = Array.isArray(safe.reviewSessions) ? safe.reviewSessions.filter(x =>
+                x && typeof x === 'object' && typeof x.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x.id) &&
+                reviewTopicIds.has(x.topicId) && /^\\d{4}-\\d{2}-\\d{2}$/.test(x.dueDate || '') &&
+                /^\\d{4}-\\d{2}-\\d{2}$/.test(x.completedAt || '') &&
+                ['difficult', 'moderate', 'mastered'].includes(x.result) &&
+                Number.isInteger(x.stage) && x.stage >= 1 && x.stage <= 100 &&
+                Number.isInteger(x.intervalDays) && x.intervalDays >= 1 && x.intervalDays <= 30
+            ).slice(-10000).map(x => ({
+                id: x.id, topicId: x.topicId, dueDate: x.dueDate, completedAt: x.completedAt,
+                result: x.result, stage: x.stage, intervalDays: x.intervalDays
+            })) : [];
 
             // New school settings are optional in old saves; preserve all existing study data.
             const schoolDays = ['sat', 'sun', 'mon', 'tue', 'wed'];
@@ -703,7 +731,7 @@
                     schoolSchedule.packedChecked[date] = safeChecks;
                 });
             }
-            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate, exams, schoolSchedule };
+            return { theme: safe.theme === 'dark' ? 'dark' : 'light', points: Math.max(0, Number(safe.points) || 0), subjects: subjects.length ? subjects : defaultState.subjects.map(x => ({...x})), tasksByDate, exams, reviewTopics, reviewSessions, schoolSchedule };
         }
         let appState;
         try { appState = normalizeAppState(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')); }
