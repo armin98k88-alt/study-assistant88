@@ -707,18 +707,18 @@
             ).slice(0, 2000).map(x => ({
                 id: x.id, subjectId: x.subjectId, title: x.title.trim().slice(0, 150), source: x.source,
                 sourceTaskIds: Array.isArray(x.sourceTaskIds) ? [...new Set(x.sourceTaskIds.filter(id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id)))].slice(0, 200) : [],
-                status: x.status, createdAt: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.createdAt || '') ? x.createdAt : getTodayDateStr(),
+                status: x.status, createdAt: /^\d{4}-\d{2}-\d{2}$/.test(x.createdAt || '') ? x.createdAt : getTodayDateStr(),
                 mastery: ['difficult', 'moderate', 'mastered'].includes(x.mastery) ? x.mastery : '',
                 intervalDays: Number.isInteger(x.intervalDays) ? Math.max(1, Math.min(30, x.intervalDays)) : 1,
                 reviewStage: Number.isInteger(x.reviewStage) ? Math.max(0, Math.min(100, x.reviewStage)) : 0,
-                nextReviewDate: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.nextReviewDate || '') ? x.nextReviewDate : getTodayDateStr(),
-                lastReviewedAt: /^\\d{4}-\\d{2}-\\d{2}$/.test(x.lastReviewedAt || '') ? x.lastReviewedAt : null
+                nextReviewDate: /^\d{4}-\d{2}-\d{2}$/.test(x.nextReviewDate || '') ? x.nextReviewDate : getTodayDateStr(),
+                lastReviewedAt: /^\d{4}-\d{2}-\d{2}$/.test(x.lastReviewedAt || '') ? x.lastReviewedAt : null
             })) : [];
             const reviewTopicIds = new Set(reviewTopics.map(x => x.id));
             const reviewSessions = Array.isArray(safe.reviewSessions) ? safe.reviewSessions.filter(x =>
                 x && typeof x === 'object' && typeof x.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x.id) &&
-                reviewTopicIds.has(x.topicId) && /^\\d{4}-\\d{2}-\\d{2}$/.test(x.dueDate || '') &&
-                /^\\d{4}-\\d{2}-\\d{2}$/.test(x.completedAt || '') &&
+                reviewTopicIds.has(x.topicId) && /^\d{4}-\d{2}-\d{2}$/.test(x.dueDate || '') &&
+                /^\d{4}-\d{2}-\d{2}$/.test(x.completedAt || '') &&
                 ['difficult', 'moderate', 'mastered'].includes(x.result) &&
                 Number.isInteger(x.stage) && x.stage >= 1 && x.stage <= 100 &&
                 Number.isInteger(x.intervalDays) && x.intervalDays >= 1 && x.intervalDays <= 30
