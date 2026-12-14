@@ -10,6 +10,7 @@ on:
       - notification-reliability-v36
       - version-3.7-review-center
       - version-3.8-daily-study-goal
+      - version-3.9-premium-reports
     paths:
       - 'index.html'
       - 'native-alarms.js'
