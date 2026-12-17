@@ -2890,54 +2890,173 @@
         function exportStudyReport(period) {
             const today = getTodayDateStr();
             const todayDate = new Date(today + 'T12:00:00');
-            let start = new Date(todayDate), end = new Date(todayDate), title = 'گزارش روزانه';
+            let start = new Date(todayDate), end = new Date(todayDate);
+            let title = 'گزارش روزانه', periodLabel = 'عملکرد امروز';
             if (period === 'week') {
                 const offset = (todayDate.getDay() + 1) % 7;
                 start.setDate(start.getDate() - offset);
                 end = new Date(start); end.setDate(end.getDate() + 6);
-                title = 'گزارش هفتگی';
+                title = 'گزارش هفتگی'; periodLabel = 'جمع‌بندی هفت روز';
             } else if (period === 'month') {
-                start = new Date(todayDate.getFullYear(), todayDate.getMonth(), 1, 12);
-                end = new Date(todayDate.getFullYear(), todayDate.getMonth() + 1, 0, 12);
-                title = 'گزارش ماهانه';
+                // App dates are Gregorian ISO keys, but the report month follows the Persian calendar.
+                const persianMonthKey = date => {
+                    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
+                        year: 'numeric', month: 'numeric'
+                    }).formatToParts(date);
+                    const year = parts.find(part => part.type === 'year')?.value || '';
+                    const month = parts.find(part => part.type === 'month')?.value || '';
+                    return year + '-' + month;
+                };
+                start = new Date(todayDate);
+                while (start.getDate() > 1) {
+                    const previous = new Date(start); previous.setDate(previous.getDate() - 1);
+                    if (persianMonthKey(previous) !== persianMonthKey(todayDate)) break;
+                    start = previous;
+                }
+                end = new Date(start);
+                while (true) {
+                    const next = new Date(end); next.setDate(next.getDate() + 1);
+                    if (persianMonthKey(next) !== persianMonthKey(todayDate)) break;
+                    end = next;
+                }
+                title = 'گزارش ماهانه'; periodLabel = 'کارنامه این ماه';
             }
-            const rows = [];
-            let totalMinutes = 0, activeDays = 0, totalTests = 0;
+
+            const days = [];
+            let totalMinutes = 0, totalGoal = 0, activeDays = 0, totalTests = 0, correctTests = 0;
+            const subjectStats = new Map();
             for (let date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
-                const iso = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+                const d = new Date(date);
+                const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
                 const tasks = appState.tasksByDate[iso] || [];
                 const minutes = tasks.reduce((sum, task) => sum + getActualStudyMinutes(task), 0);
+                const goal = getDailyStudyGoalMinutes(iso);
                 const tests = tasks.reduce((sum, task) => sum + Number(task.testTotal || 0), 0);
-                totalMinutes += minutes; totalTests += tests;
+                const correct = tasks.reduce((sum, task) => sum + Number(task.testCorrect || 0), 0);
+                totalMinutes += minutes; totalGoal += goal; totalTests += tests; correctTests += correct;
                 if (minutes > 0) activeDays++;
-                if (minutes > 0 || tests > 0) rows.push(formatJalaliShort(new Date(iso + 'T12:00:00')) + '  |  ' + toPersianNum(minutes) + ' دقیقه مطالعه  |  ' + toPersianNum(tests) + ' تست');
+                tasks.forEach(task => {
+                    const actual = getActualStudyMinutes(task);
+                    if (actual <= 0) return;
+                    const subject = appState.subjects.find(item => item.id === task.subjectId);
+                    const name = subject ? subject.name : 'سایر';
+                    const color = subject && /^#[0-9a-f]{6}$/i.test(subject.color || '') ? subject.color : '#38bdf8';
+                    const prior = subjectStats.get(name) || { name, color, minutes: 0 };
+                    prior.minutes += actual; subjectStats.set(name, prior);
+                });
+                days.push({ iso, date: d, minutes, goal, tests, label: new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric' }).format(d) });
             }
+
             const canvas = document.createElement('canvas');
-            canvas.width = 1080; canvas.height = 1350;
+            canvas.width = 1080; canvas.height = 1440;
             const ctx = canvas.getContext('2d');
             if (!ctx) { showToast('ساخت تصویر گزارش ممکن نشد.'); return; }
-            ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = '#312e81'; ctx.font = 'bold 54px Vazirmatn, sans-serif'; ctx.textAlign = 'right'; ctx.direction = 'rtl';
-            ctx.fillText('دستیار هوشمند مطالعه', 990, 120);
-            ctx.font = 'bold 46px Vazirmatn, sans-serif'; ctx.fillText(title, 990, 205);
-            ctx.fillStyle = '#334155'; ctx.font = '32px Vazirmatn, sans-serif';
-            ctx.fillText('بازه: ' + formatJalaliShort(start) + ' تا ' + formatJalaliShort(end), 990, 280);
-            ctx.fillText('مطالعهٔ واقعی: ' + toPersianNum(totalMinutes) + ' دقیقه', 990, 365);
-            ctx.fillText('روزهای فعال: ' + toPersianNum(activeDays) + '  |  تست‌ها: ' + toPersianNum(totalTests), 990, 425);
-            ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(80, 480); ctx.lineTo(1000, 480); ctx.stroke();
-            // Fit every day of a month into the report instead of silently truncating after 18 rows.
-            ctx.font = '20px Vazirmatn, sans-serif'; ctx.fillStyle = '#334155';
-            let y = 515;
-            rows.slice(0, 31).forEach(row => { ctx.fillText(row, 990, y); y += 22; });
-            if (!rows.length) { ctx.fillText('در این بازه هنوز مطالعه یا تستی ثبت نشده است.', 990, y); }
-            ctx.fillStyle = '#64748b'; ctx.font = '22px Vazirmatn, sans-serif';
-            ctx.fillText('این گزارش بر اساس اطلاعات ثبت‌شده در همین برنامه تهیه شده است.', 990, 1280);
+            const rounded = (x, y, w, h, r, fill, stroke) => {
+                ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+                if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+                if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+            };
+            const text = (value, x, y, size, color, weight = '500', align = 'right') => {
+                ctx.font = weight + ' ' + size + 'px Vazirmatn, sans-serif';
+                ctx.fillStyle = color; ctx.textAlign = align; ctx.direction = 'rtl';
+                ctx.fillText(String(value), x, y, 920);
+            };
+            const fa = value => toPersianNum(value);
+            const percent = totalGoal > 0 ? Math.min(100, Math.round(totalMinutes / totalGoal * 100)) : 0;
+            const average = totalTests > 0 ? Math.round(correctTests / totalTests * 100) : null;
+            const topSubjects = [...subjectStats.values()].sort((a,b) => b.minutes-a.minutes).slice(0,3);
+            const topSubject = topSubjects[0];
+            const bg = ctx.createLinearGradient(0, 0, 1080, 1440);
+            bg.addColorStop(0, '#081426'); bg.addColorStop(.55, '#111d35'); bg.addColorStop(1, '#172943');
+            ctx.fillStyle = bg; ctx.fillRect(0, 0, 1080, 1440);
+            // Soft ambient light and fine decorative geometry.
+            const glow = ctx.createRadialGradient(860, 110, 20, 860, 110, 560);
+            glow.addColorStop(0, 'rgba(20,184,166,.23)'); glow.addColorStop(1, 'rgba(20,184,166,0)');
+            ctx.fillStyle = glow; ctx.fillRect(0,0,1080,700);
+            ctx.strokeStyle = 'rgba(226,190,112,.18)'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(90, 90, 48, 0, Math.PI*2); ctx.stroke();
+            ctx.beginPath(); ctx.arc(90, 90, 34, 0, Math.PI*2); ctx.stroke();
+            text('دستیار هوشمند مطالعه', 990, 92, 28, '#d8bd7a', '700');
+            text(title, 990, 174, 54, '#ffffff', '800');
+            text(periodLabel + '  •  ' + (start.getTime() === end.getTime() ? formatJalaliExact(start) : formatJalaliShort(start) + ' تا ' + formatJalaliShort(end)), 990, 226, 23, '#b9c8d9', '500');
+
+            // Hero study-time panel.
+            rounded(64, 280, 952, 350, 34, 'rgba(255,255,255,.075)', 'rgba(226,190,112,.42)');
+            text('زمان مطالعهٔ مفید و واقعی', 950, 340, 25, '#b9c8d9', '600');
+            text(fa(totalMinutes), 950, 478, 116, '#f4d58b', '800');
+            text('دقیقه', 950, 526, 27, '#ffffff', '600');
+            text(totalMinutes >= 60 ? fa(Math.floor(totalMinutes/60)) + ' ساعت و ' + fa(totalMinutes%60) + ' دقیقه تلاش ارزشمند' : 'هر دقیقه، یک قدم رو به جلو', 950, 574, 22, '#c6d5e5');
+            // Circular goal progress.
+            const cx=230, cy=455, radius=112;
+            ctx.lineWidth=19; ctx.lineCap='round'; ctx.strokeStyle='rgba(255,255,255,.13)';
+            ctx.beginPath(); ctx.arc(cx,cy,radius,-Math.PI/2,Math.PI*1.5); ctx.stroke();
+            if (totalGoal > 0) {
+                ctx.strokeStyle='#2dd4bf'; ctx.beginPath();
+                ctx.arc(cx,cy,radius,-Math.PI/2,-Math.PI/2+Math.PI*2*percent/100); ctx.stroke();
+            }
+            text(totalGoal > 0 ? fa(percent)+'٪' : '—', cx, cy+12, 48, '#ffffff', '800', 'center');
+            text('تحقق هدف', cx, cy+54, 19, '#b9c8d9', '500', 'center');
+
+            // Four compact metric cards.
+            const metrics = [
+                ['روزهای فعال', fa(activeDays), 'روز با مطالعه واقعی', '#38bdf8'],
+                ['هدف ثبت‌شده', totalGoal ? fa(totalGoal) : '—', totalGoal ? 'دقیقه هدف' : 'هدف تعیین نشده', '#f4d58b'],
+                ['تعداد تست', fa(totalTests), 'تست ثبت‌شده', '#a78bfa'],
+                ['میانگین پاسخ صحیح', average === null ? '—' : fa(average)+'٪', average === null ? 'داده‌ای ثبت نشده' : 'از کل تست‌ها', '#2dd4bf']
+            ];
+            metrics.forEach((m,i) => {
+                const x=64+i*244;
+                rounded(x, 666, 224, 164, 24, 'rgba(255,255,255,.075)', 'rgba(255,255,255,.07)');
+                ctx.fillStyle=m[3]; ctx.beginPath(); ctx.arc(x+184, 704, 7, 0, Math.PI*2); ctx.fill();
+                text(m[0],x+194,740,19,'#b9c8d9','600');
+                text(m[1],x+194,790,34,'#ffffff','800');
+                text(m[2],x+194,817,15,'#8fa4bb','500');
+            });
+
+            // Daily activity chart.
+            rounded(64, 866, 952, 270, 28, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.07)');
+            text('ریتم تلاش تو', 960, 916, 26, '#ffffff', '700');
+            text(period === 'month' ? 'نمای روزهای ماه' : 'مقایسه روزهای بازه', 960, 950, 17, '#8fa4bb');
+            const chartDays = days.length > 14 ? days.filter((d,i)=>i%Math.ceil(days.length/14)===0 || i===days.length-1) : days;
+            const maxMinutes = Math.max(30, ...chartDays.map(d=>d.minutes));
+            const chartLeft=112, chartRight=960, chartTop=978, chartBottom=1080;
+            ctx.strokeStyle='rgba(255,255,255,.10)'; ctx.lineWidth=1;
+            for(let g=1;g<=2;g++){const y=chartBottom-g*34;ctx.beginPath();ctx.moveTo(chartLeft,y);ctx.lineTo(chartRight,y);ctx.stroke();}
+            const slot=(chartRight-chartLeft)/Math.max(1,chartDays.length);
+            chartDays.forEach((d,i)=>{
+                const h=d.minutes>0?Math.max(5,(d.minutes/maxMinutes)*86):3;
+                const x=chartLeft+i*slot+slot*.22;
+                rounded(x,chartBottom-h,Math.max(8,slot*.56),h,7,d.minutes>0?'#2dd4bf':'rgba(255,255,255,.15)');
+                if(chartDays.length<=10 || i%2===0) text(d.label,x+slot*.28,1108,15,'#9fb1c5','500','center');
+            });
+
+            // Subject breakdown.
+            rounded(64, 1170, 952, 174, 26, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.07)');
+            text('درس‌های پربازده', 960, 1215, 24, '#ffffff', '700');
+            if (!topSubjects.length) {
+                text('هنوز زمان مطالعه‌ای برای درس‌ها ثبت نشده است.', 960, 1285, 20, '#a9bbce');
+            } else {
+                topSubjects.forEach((subject,i)=>{
+                    const y=1260+i*34;
+                    ctx.fillStyle=subject.color; ctx.beginPath(); ctx.arc(930,y-7,7,0,Math.PI*2); ctx.fill();
+                    text(subject.name,900,y,18,'#dce7f3','600');
+                    text(fa(subject.minutes)+' دقیقه',180,y,17,'#f4d58b','600','left');
+                });
+            }
+            const message = totalMinutes===0 ? 'شروع مسیر مهم‌تر از سرعت آن است؛ اولین دقیقه را ثبت کن.' :
+                totalGoal>0 && percent>=100 ? 'به هدف این بازه رسیدی؛ آفرین به استمرار و پشتکارت!' :
+                totalGoal>0 ? 'هر جلسه تو را به هدفت نزدیک‌تر می‌کند؛ ادامه بده.' :
+                activeDays>=5 ? 'استمرار تو نقطه قوت توست؛ همین مسیر را حفظ کن.' :
+                'پیشرفت از قدم‌های کوچک و پیوسته ساخته می‌شود.';
+            text(message, 990, 1390, 19, '#d8bd7a', '600');
+            ctx.textAlign='left'; ctx.direction='ltr'; ctx.font='14px Vazirmatn, sans-serif'; ctx.fillStyle='#7890aa';
+            ctx.fillText('STUDY ASSISTANT  •  VERIFIED STUDY LOG', 72, 1390);
+
             canvas.toBlob(async blob => {
                 if (!blob) { showToast('ساخت تصویر گزارش ناموفق بود.'); return; }
                 const fileName = 'Study_Report_' + period + '_' + today + '.png';
-                try {
-                    await saveStudyReportPng(blob, fileName);
-                } catch (error) {
+                try { await saveStudyReportPng(blob, fileName); }
+                catch (error) {
                     console.error('Study report image save failed:', error);
                     showToast('ذخیره گزارش ناموفق بود؛ لطفاً دوباره تلاش کن.');
                 }

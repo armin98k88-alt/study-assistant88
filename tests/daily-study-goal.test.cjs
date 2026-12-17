@@ -51,5 +51,17 @@ assert.match(html, /function normalizeAppState\(raw\)/);
 assert.match(html, /onclick="openDailyGoalModal\(\)"/);
 assert.match(html, /id="daily-goal-modal"/);
 assert.match(html, /function syncNativeStudyAlarms\(/);
+
+// Premium PNG report regression checks.
+const report = section('function exportStudyReport(period)', 'function renderAnalyticsCharts()');
+assert.match(report, /canvas\.width = 1080; canvas\.height = 1440/);
+assert.match(report, /getActualStudyMinutes\(task\)/);
+assert.match(report, /getDailyStudyGoalMinutes\(iso\)/);
+assert.match(report, /تحقق هدف/);
+assert.match(report, /ریتم تلاش تو/);
+assert.match(report, /درس‌های پربازده/);
+assert.match(report, /saveStudyReportPng\(blob, fileName\)/);
+assert.doesNotMatch(report, /rows\.slice\(0, 31\)/);
+
 assert.match(html, /function openReviewCenter\(/);
 console.log('Daily goal syntax, actual-time accounting, auto/manual settings, backup compatibility and regression checks passed.');

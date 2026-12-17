@@ -10,6 +10,7 @@ on:
       - notification-reliability-v36
       - version-3.7-review-center
       - version-3.8-daily-study-goal
+      - version-3.9-premium-reports
     paths:
       - 'index.html'
       - 'native-alarms.js'
@@ -117,15 +118,15 @@ jobs:
       - name: Sync Capacitor plugins
         run: npx cap sync android
 
-      - name: Set Android app version 3.8
+      - name: Set Android app version 3.9
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 7', s, count=1)
-          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "3.8"', s, count=1)
+          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 8', s, count=1)
+          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "3.9"', s, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not safely set Android versionCode/versionName")
           p.write_text(s)
