@@ -1,6 +1,6 @@
 {
   "appId": "com.studyassistant.app",
-  "appName": "دستیار هوشمند مطالعه",
+  "appName": "درس‌یار",
   "webDir": "www",
   "bundledWebRuntime": false,
   "plugins": {
