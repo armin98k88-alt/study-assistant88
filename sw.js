@@ -1,4 +1,4 @@
-const CACHE_NAME = 'study-assistant-shell-v6';
+const CACHE_NAME = 'study-assistant-shell-v8';
 const CDN_CACHE = 'study-assistant-cdn-v3';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 const CDN_ASSETS = [
