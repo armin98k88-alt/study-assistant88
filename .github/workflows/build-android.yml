@@ -13,6 +13,7 @@ on:
       - version-3.9-premium-reports
       - version-4.3-darsyar-release
       - version-4.4-darsyar-release
+      - version-4.0.4-darsyar-release
     paths:
       - 'index.html'
       - 'native-alarms.js'
@@ -120,15 +121,15 @@ jobs:
       - name: Sync Capacitor plugins
         run: npx cap sync android
 
-      - name: Set Android app version 4.4
+      - name: Set Android app version 4.0.4
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 10', s, count=1)
-          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "4.4"', s, count=1)
+          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 11', s, count=1)
+          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "4.0.4"', s, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not safely set Android versionCode/versionName")
           p.write_text(s)
