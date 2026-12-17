@@ -1,8 +1,8 @@
 {
   "name": "study-assistant-android",
-  "version": "3.9.0",
+  "version": "4.3.0",
   "private": true,
-  "description": "Android wrapper for Study Assistant PWA",
+  "description": "Android wrapper for Darsyar study planner PWA",
   "scripts": {
     "build:android": "npx cap sync android",
     "verify:android": "node --check www/native-alarms.js && npm run test:notifications && npm run test:review-center && npm run test:daily-goal",
