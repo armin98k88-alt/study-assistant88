@@ -1,6 +1,6 @@
 {
   "name": "study-assistant-android",
-  "version": "4.0.4",
+  "version": "4.0.5",
   "private": true,
   "description": "Android wrapper for Darsyar study planner PWA",
   "scripts": {
