@@ -12,6 +12,9 @@ on:
       - version-3.8-daily-study-goal
       - version-3.9-premium-reports
       - version-4.3-darsyar-release
+      - version-4.4-darsyar-release
+      - version-4.0.4-darsyar-release
+      - version-4.0.5-darsyar-release
     paths:
       - 'index.html'
       - 'native-alarms.js'
