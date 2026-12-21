@@ -514,6 +514,12 @@
                 <p class="text-[11px] text-slate-500 dark:text-slate-400">فقط زمان واقعی را وارد کن؛ لازم نیست با زمان برنامه‌ریزی‌شده برابر باشد.</p>
             </div>
 
+            <div class="space-y-1.5">
+                <label for="post-study-note" class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><span>📝</span><span>یادداشت این مطالعه (اختیاری)</span></label>
+                <textarea id="post-study-note" rows="2" maxlength="500" placeholder="مثلاً: تا صفحه ۲۴ خواندم؛ تمرین ۵ نیاز به تمرین بیشتر دارد..." class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500 resize-none"></textarea>
+                <p class="text-[10px] text-slate-400">یادداشت فقط همراه همین جلسه ذخیره می‌شود و نوشتنش اختیاری است.</p>
+            </div>
+
             <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 اگر در این بازه زمانی تست زدی تعدادش را وارد کن؛ اگر تست نداشتی مستقیم روی دکمه <b>«تست نداشتم»</b> بزن.
             </p>
@@ -731,7 +737,8 @@
                         testTotal: Math.max(0, Math.min(100000, Math.floor(Number(t.testTotal) || 0))), testCorrect: Math.max(0, Math.min(100000, Math.floor(Number(t.testCorrect) || 0))),
                         testWrong: Math.max(0, Math.min(100000, Math.floor(Number(t.testWrong) || 0))), testPercent: Math.max(-33, Math.min(100, Number(t.testPercent) || 0)),
                         isReviewTask: Boolean(t.isReviewTask), sourceTaskId: typeof t.sourceTaskId === 'string' ? t.sourceTaskId.slice(0, 100) : '',
-                        reviewStage: Number.isInteger(t.reviewStage) && t.reviewStage >= 1 && t.reviewStage <= 100 ? t.reviewStage : 0
+                        reviewStage: Number.isInteger(t.reviewStage) && t.reviewStage >= 1 && t.reviewStage <= 100 ? t.reviewStage : 0,
+                        note: typeof t.note === 'string' ? t.note.slice(0, 500) : ''
                     }));
                 });
             }
@@ -2058,6 +2065,11 @@
                                 </span>
                             </div>
                             <p class="text-sm font-semibold mt-1.5 truncate ${task.completed ? 'line-through text-slate-400' : ''}">${escapeHTML(task.topic)}</p>
+                            ${task.note ? `
+                                <div class="mt-1.5 text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60 rounded-xl px-2.5 py-1.5 flex items-start gap-1.5 leading-relaxed">
+                                    <span class="shrink-0">📝</span><span class="break-words">${escapeHTML(task.note)}</span>
+                                </div>
+                            ` : ''}
                             ${task.testTotal > 0 ? `
                                 <div class="flex items-center gap-2 mt-1 text-[11px]">
                                     <span class="text-slate-500">تست: <b>${toPersianNum(task.testTotal)}</b></span>
@@ -2299,6 +2311,7 @@
             document.getElementById('post-test-total').value = task.testTotal || '';
             document.getElementById('post-test-correct').value = task.testCorrect || '';
             document.getElementById('post-test-wrong').value = task.testWrong || '';
+            document.getElementById('post-study-note').value = typeof task.note === 'string' ? task.note : '';
             calculatePostStudyPercentage();
 
             document.getElementById('post-study-modal').classList.remove('hidden');
@@ -2557,6 +2570,9 @@
                 task.testWrong = 0;
                 task.testPercent = 0;
             }
+
+            const noteInput = document.getElementById('post-study-note');
+            task.note = String(noteInput?.value || '').trim().slice(0, 500);
 
             if (!task.completed) {
                 task.completed = true;
@@ -3442,7 +3458,7 @@
                 }
             }
 
-            const allowedTaskKeys = ['id', 'subjectId', 'topic', 'startTime', 'endTime', 'duration', 'actualDuration', 'completed', 'testTotal', 'testCorrect', 'testWrong', 'testPercent', 'isReviewTask', 'sourceTaskId', 'reviewStage'];
+            const allowedTaskKeys = ['id', 'subjectId', 'topic', 'startTime', 'endTime', 'duration', 'actualDuration', 'completed', 'testTotal', 'testCorrect', 'testWrong', 'testPercent', 'isReviewTask', 'sourceTaskId', 'reviewStage', 'note'];
             let totalTasks = 0;
             for (const [date, tasks] of Object.entries(data.tasksByDate)) {
                 if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) || new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) return 'یکی از تاریخ‌های برنامه در بکاپ نامعتبر است';
@@ -3467,6 +3483,7 @@
                     if (task.isReviewTask !== undefined && typeof task.isReviewTask !== 'boolean') return 'وضعیت مرور فاصله‌دار یکی از برنامه‌ها نامعتبر است';
                     if (task.sourceTaskId !== undefined && (typeof task.sourceTaskId !== 'string' || task.sourceTaskId.length > 100)) return 'شناسه برنامهٔ اصلی مرور نامعتبر است';
                     if (task.reviewStage !== undefined && (!Number.isInteger(task.reviewStage) || task.reviewStage < 0 || task.reviewStage > 4)) return 'مرحله مرور فاصله‌دار نامعتبر است';
+                    if (task.note !== undefined && (typeof task.note !== 'string' || task.note.length > 500)) return 'یادداشت یکی از مطالعه‌ها نامعتبر است';
                 }
             }
             return null;
