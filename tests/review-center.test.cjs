@@ -25,6 +25,10 @@ const required = [
   'function renderReviewCenter(',
   'function openReviewCenter(',
   'function renderUpcomingReviews(',
+  'function openReviewTopicDateModal(',
+  'function saveReviewTopicDate(',
+  'function archiveReviewTopic(',
+  'function openRescheduleReviewTask(',
   'function validateBackupData(',
   'function queueNativeStudyAlarmSync(',
   'function syncNativeStudyAlarms('
@@ -33,4 +37,6 @@ for (const marker of required) assert.ok(html.includes(marker), 'missing require
 assert.ok(html.includes('onclick="openReviewCenter()"'), 'home card must open the review center');
 assert.ok(html.includes('مرورهای فاصله‌دار'), 'compact review card must remain on the home screen');
 assert.ok(html.includes("'reviewTopics', 'reviewSessions'"), 'review data must be accepted in backups');
+assert.ok(html.includes("topic.status = 'archived'"), 'removing a review must preserve it as archived');
+assert.ok(html.includes('topic.nextReviewDate = newDate'), 'review date changes must update the canonical topic');
 console.log('Review center syntax and integration smoke checks passed.');
