@@ -667,6 +667,23 @@
         </section>
     </div>
 
+    <!-- تغییر تاریخ موضوع مرور هوشمند -->
+    <div id="review-date-modal" class="fixed inset-0 z-[68] hidden bg-slate-950/60 backdrop-blur-sm items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="review-date-modal-title">
+        <section class="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <h3 id="review-date-modal-title" class="text-sm font-extrabold">تغییر تاریخ مرور</h3>
+                <button type="button" onclick="closeReviewDateModal()" class="p-2 rounded-full bg-slate-100 dark:bg-slate-800" aria-label="بستن"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <label for="review-new-date" class="block text-xs font-bold text-slate-600 dark:text-slate-300">تاریخ جدید مرور</label>
+            <input id="review-new-date" type="date" onchange="updateReviewDateLabel()" class="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-sm font-bold" dir="ltr">
+            <p id="review-new-date-jalali" class="text-xs text-indigo-600 dark:text-indigo-400"></p>
+            <div class="flex gap-2">
+                <button type="button" onclick="closeReviewDateModal()" class="flex-1 rounded-xl bg-slate-100 dark:bg-slate-800 py-3 text-xs font-bold">انصراف</button>
+                <button type="button" onclick="saveReviewTopicDate()" class="flex-1 rounded-xl bg-violet-600 text-white py-3 text-xs font-bold">ذخیره تاریخ</button>
+            </div>
+        </section>
+    </div>
+
     <!-- تنظیم هدف مطالعه روزانه -->
     <div id="daily-goal-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="daily-goal-modal-title">
         <div class="w-full max-w-sm rounded-3xl bg-white dark:bg-surface-cardDark p-5 shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4">
@@ -817,6 +834,7 @@
         let selectedDateStr = getTodayDateStr();
         let editingTaskId = null;
         let editingTaskDate = null;
+        let editingReviewTopicId = null;
         let activePostStudyTaskId = null;
         let triggeredAlarms = new Set();
 
@@ -2080,6 +2098,7 @@
                         </div>
                     </div>
                     <div class="flex items-center gap-1">
+                        ${task.isReviewTask ? '<button onclick="openRescheduleReviewTask(&quot;'+escapeHTML(task.id)+'&quot;)" class="p-2 text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-950/40 rounded-xl" title="تغییر تاریخ مرور"><i data-lucide="calendar-clock" class="w-4 h-4"></i></button>' : ''}
                         <button onclick="editTask('${escapeHTML(task.id)}')" class="p-2 text-slate-400 hover:text-indigo-500 rounded-xl" title="ویرایش">
                             <i data-lucide="edit-3" class="w-4 h-4"></i>
                         </button>
@@ -2244,8 +2263,19 @@
                     showToast('برنامه موردنظر پیدا نشد؛ دوباره فهرست را بررسی کن.');
                     return;
                 }
+                if (savedStudyTask && savedStudyTask.isReviewTask && sourceDate !== selectedDateStr) {
+                    const cleanTitle = String(savedStudyTask.topic || '').replace(/^مرور فاصله‌دار:\s*/, '').trim().toLocaleLowerCase('fa');
+                    const linkedTopic = (appState.reviewTopics || []).find(topic =>
+                        topic.status === 'active' && topic.subjectId === savedStudyTask.subjectId &&
+                        topic.nextReviewDate === sourceDate &&
+                        topic.title.trim().toLocaleLowerCase('fa') === cleanTitle
+                    );
+                    if (linkedTopic) linkedTopic.nextReviewDate = selectedDateStr;
+                }
                 editingTaskDate = null;
-                showToast('برنامه درسی ویرایش شد');
+                showToast(savedStudyTask && savedStudyTask.isReviewTask
+                    ? (sourceDate !== selectedDateStr ? 'تاریخ مرور جابه‌جا شد.' : 'مرور ویرایش شد.')
+                    : 'برنامه درسی ویرایش شد');
             } else {
                 savedStudyTask = {
                     id: 'task-' + Date.now(),
@@ -2351,6 +2381,58 @@
             document.getElementById('review-center-modal').classList.add('hidden');
         }
 
+        function openReviewTopicDateModal(topicId) {
+            const topic = (appState.reviewTopics || []).find(item => item.id === topicId && item.status === 'active');
+            if (!topic) { showToast('موضوع مرور پیدا نشد.'); return; }
+            editingReviewTopicId = topic.id;
+            document.getElementById('review-new-date').value = topic.nextReviewDate || getTodayDateStr();
+            updateReviewDateLabel();
+            const modal = document.getElementById('review-date-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function updateReviewDateLabel() {
+            const value = document.getElementById('review-new-date')?.value;
+            const label = document.getElementById('review-new-date-jalali');
+            if (label) label.textContent = value && isValidExamDate(value)
+                ? 'تاریخ شمسی: ' + formatJalaliShort(new Date(value + 'T12:00:00'))
+                : '';
+        }
+
+        function closeReviewDateModal() {
+            const modal = document.getElementById('review-date-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            editingReviewTopicId = null;
+        }
+
+        function saveReviewTopicDate() {
+            if (!editingReviewTopicId) return;
+            const topic = (appState.reviewTopics || []).find(item => item.id === editingReviewTopicId && item.status === 'active');
+            const newDate = document.getElementById('review-new-date').value;
+            if (!topic) { closeReviewDateModal(); showToast('موضوع مرور پیدا نشد.'); return; }
+            if (!isValidExamDate(newDate)) { showToast('لطفاً یک تاریخ معتبر انتخاب کن.'); return; }
+            topic.nextReviewDate = newDate;
+            if (!persistData()) return;
+            closeReviewDateModal();
+            renderReviewCenter();
+            renderUpcomingReviews();
+            showToast('تاریخ مرور با موفقیت تغییر کرد. 📅');
+        }
+
+        function archiveReviewTopic(topicId) {
+            const topic = (appState.reviewTopics || []).find(item => item.id === topicId && item.status === 'active');
+            if (!topic) { showToast('موضوع مرور پیدا نشد.'); return; }
+            if (!confirm('این مرور از فهرست مرورهای فعال حذف شود؟ سابقه مرور حفظ خواهد شد.')) return;
+            topic.status = 'archived';
+            if (!persistData()) { topic.status = 'active'; return; }
+            renderReviewCenter();
+            renderUpcomingReviews();
+            showToast('مرور از فهرست فعال حذف شد؛ سابقه آن حفظ شد.');
+        }
+
         function submitManualReviewTopic() {
             const subjectId = document.getElementById('review-subject-select').value;
             const title = document.getElementById('review-topic-title').value;
@@ -2402,6 +2484,7 @@
                 const examHint = examPriority ? (examPriority.days === 0 ? 'امتحان امروز' : examPriority.days === 1 ? 'امتحان فردا' : 'امتحان ' + toPersianNum(examPriority.days) + ' روز دیگر') : '';
                 return '<article class="rounded-2xl border border-slate-100 dark:border-slate-800 p-3 space-y-2">' +
                     '<div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-xs font-bold">' + escapeHTML(topic.title) + '</p><p class="text-[10px] text-slate-400 mt-1">' + escapeHTML(subject.name) + ' · ' + escapeHTML(due) + '</p>' + (examHint ? '<p class="text-[10px] text-rose-600 dark:text-rose-300 mt-1">' + escapeHTML(examHint) + ' · ' + escapeHTML(examPriority.exam.title) + '</p>' : '') + '</div><span class="text-[10px] rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 px-2 py-1">' + toPersianNum(topic.intervalDays) + ' روز</span></div>' +
+                    '<div class="flex gap-2"><button type="button" onclick="openReviewTopicDateModal(\'' + escapeHTML(topic.id) + '\')" class="flex-1 rounded-xl bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 py-2 text-[10px] font-bold"><i data-lucide="calendar-clock" class="inline w-3 h-3 ml-1"></i>تغییر تاریخ</button><button type="button" onclick="archiveReviewTopic(\'' + escapeHTML(topic.id) + '\')" class="flex-1 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 py-2 text-[10px] font-bold"><i data-lucide="trash-2" class="inline w-3 h-3 ml-1"></i>حذف از مرورها</button></div>' +
                     '<div class="grid grid-cols-3 gap-1.5"><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'difficult\')" class="rounded-xl bg-rose-50 text-rose-700 py-2 text-[10px] font-bold">سخت بود</button><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'moderate\')" class="rounded-xl bg-amber-50 text-amber-700 py-2 text-[10px] font-bold">متوسط</button><button onclick="submitReviewRating(\'' + escapeHTML(topic.id) + '\',\'mastered\')" class="rounded-xl bg-emerald-50 text-emerald-700 py-2 text-[10px] font-bold">مسلطم</button></div>' +
                     '</article>';
             }).join('') : '<p class="text-xs text-slate-400 text-center py-4">هنوز موضوعی برای مرور ثبت نشده است.</p>';
@@ -2594,7 +2677,7 @@
 
             editingTaskId = taskId;
             editingTaskDate = selectedDateStr;
-            document.getElementById('modal-title').textContent = 'ویرایش برنامه درسی';
+            document.getElementById('modal-title').textContent = task.isReviewTask ? 'تغییر تاریخ مرور فاصله‌دار' : 'ویرایش برنامه درسی';
             document.getElementById('task-subject').value = task.subjectId;
             document.getElementById('task-topic').value = task.topic;
             document.getElementById('task-start-time').value = task.startTime || '';
@@ -2605,12 +2688,34 @@
             document.getElementById('task-modal').classList.remove('hidden');
         }
 
+        function openRescheduleReviewTask(taskId) {
+            const task = (appState.tasksByDate[selectedDateStr] || []).find(item => item.id === taskId && item.isReviewTask);
+            if (!task) { showToast('مرور موردنظر پیدا نشد.'); return; }
+            editTask(taskId);
+            const dateInput = document.getElementById('task-date');
+            if (dateInput) dateInput.focus();
+        }
+
         function deleteTask(taskId) {
-            appState.tasksByDate[selectedDateStr] = (appState.tasksByDate[selectedDateStr] || []).filter(t => t.id !== taskId);
-            persistData();
+            const list = appState.tasksByDate[selectedDateStr] || [];
+            const target = list.find(task => task.id === taskId);
+            if (!target) return;
+            if (target.isReviewTask && !confirm('این مرور حذف شود؟ سابقه مطالعه اصلی پاک نخواهد شد.')) return;
+            if (target.isReviewTask) {
+                const cleanTitle = String(target.topic || '').replace(/^مرور فاصله‌دار:\s*/, '').trim().toLocaleLowerCase('fa');
+                const linkedTopic = (appState.reviewTopics || []).find(topic =>
+                    topic.status === 'active' && topic.subjectId === target.subjectId &&
+                    topic.nextReviewDate === selectedDateStr &&
+                    topic.title.trim().toLocaleLowerCase('fa') === cleanTitle
+                );
+                if (linkedTopic) linkedTopic.status = 'archived';
+            }
+            appState.tasksByDate[selectedDateStr] = list.filter(task => task.id !== taskId);
+            if (!persistData()) return;
             renderWeekStrip();
             renderTasksForSelectedDate();
-            showToast('برنامه حذف شد');
+            renderReviewCenter();
+            showToast(target.isReviewTask ? 'مرور حذف شد؛ سابقه مطالعه حفظ شد.' : 'برنامه حذف شد');
         }
 
         let timerMode = 'pomodoro';
