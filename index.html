@@ -2414,6 +2414,19 @@
             const newDate = document.getElementById('review-new-date').value;
             if (!topic) { closeReviewDateModal(); showToast('موضوع مرور پیدا نشد.'); return; }
             if (!isValidExamDate(newDate)) { showToast('لطفاً یک تاریخ معتبر انتخاب کن.'); return; }
+            const previousDate = topic.nextReviewDate;
+            const normalizedTitle = topic.title.trim().toLocaleLowerCase('fa');
+            if (previousDate !== newDate) {
+                const oldList = appState.tasksByDate[previousDate] || [];
+                const linkedIndex = oldList.findIndex(task => task && task.isReviewTask && !task.completed &&
+                    task.subjectId === topic.subjectId &&
+                    String(task.topic || '').replace(/^مرور فاصله‌دار:\\s*/, '').trim().toLocaleLowerCase('fa') === normalizedTitle);
+                if (linkedIndex >= 0) {
+                    const linkedTask = oldList.splice(linkedIndex, 1)[0];
+                    if (!appState.tasksByDate[newDate]) appState.tasksByDate[newDate] = [];
+                    appState.tasksByDate[newDate].push(linkedTask);
+                }
+            }
             topic.nextReviewDate = newDate;
             if (!persistData()) return;
             closeReviewDateModal();
@@ -2426,6 +2439,12 @@
             const topic = (appState.reviewTopics || []).find(item => item.id === topicId && item.status === 'active');
             if (!topic) { showToast('موضوع مرور پیدا نشد.'); return; }
             if (!confirm('این مرور از فهرست مرورهای فعال حذف شود؟ سابقه مرور حفظ خواهد شد.')) return;
+            const dueDate = topic.nextReviewDate;
+            const normalizedTitle = topic.title.trim().toLocaleLowerCase('fa');
+            const dueTasks = appState.tasksByDate[dueDate] || [];
+            appState.tasksByDate[dueDate] = dueTasks.filter(task => !(task && task.isReviewTask && !task.completed &&
+                task.subjectId === topic.subjectId &&
+                String(task.topic || '').replace(/^مرور فاصله‌دار:\\s*/, '').trim().toLocaleLowerCase('fa') === normalizedTitle));
             topic.status = 'archived';
             if (!persistData()) { topic.status = 'active'; return; }
             renderReviewCenter();
