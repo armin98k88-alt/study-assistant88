@@ -54,13 +54,25 @@ assert.match(html, /function syncNativeStudyAlarms\(/);
 
 // Premium PNG report regression checks.
 const report = section('function exportStudyReport(period)', 'function renderAnalyticsCharts()');
-assert.match(report, /canvas\.width = 1080; canvas\.height = 1440/);
+assert.match(report, /canvas\.width = 1080/);
+assert.match(report, /canvas\.height = Math\.max\(1720, footerTop \+ 95\)/);
 assert.match(report, /getActualStudyMinutes\(task\)/);
 assert.match(report, /getDailyStudyGoalMinutes\(iso\)/);
 assert.match(report, /تحقق هدف/);
 assert.match(report, /ریتم تلاش تو/);
 assert.match(report, /درس‌های پربازده/);
 assert.match(report, /saveStudyReportPng\(blob, fileName\)/);
+
+assert.match(report, /const subjectStats = new Map\(\)/);
+assert.match(report, /const planned = Math\.max\(0, Number\(task\.duration\) \|\| 0\)/);
+assert.match(report, /subject\.minutes > 0 \? 'مطالعه‌شده'/);
+assert.match(report, /formatMinutes\(subject\.minutes\)/);
+assert.match(report, /'یادداشت‌های ثبت‌شده'/);
+assert.match(report, /note: task\.note/);
+assert.match(report, /saveStudyReportPng\(blob, fileName\)/);
+assert.match(html, /Pictures\/Study Assistant/);
+assert.match(html, /Study_Report_' \+ period \+ '_' \+ today \+ '\.png'/);
+
 assert.doesNotMatch(report, /rows\.slice\(0, 31\)/);
 
 assert.match(html, /function openReviewCenter\(/);
