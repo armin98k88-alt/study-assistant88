@@ -60,7 +60,7 @@ assert.match(report, /getActualStudyMinutes\(task\)/);
 assert.match(report, /getDailyStudyGoalMinutes\(iso\)/);
 assert.match(report, /تحقق هدف/);
 assert.match(report, /ریتم تلاش تو/);
-assert.match(report, /درس‌های پربازده/);
+assert.match(report, /جزئیات درس‌ها/);
 assert.match(report, /saveStudyReportPng\(blob, fileName\)/);
 
 assert.match(report, /const subjectStats = new Map\(\)/);
