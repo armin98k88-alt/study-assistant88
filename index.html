@@ -3103,11 +3103,8 @@
                 end = new Date(start); end.setDate(end.getDate() + 6);
                 title = 'گزارش هفتگی'; periodLabel = 'جمع‌بندی هفت روز';
             } else if (period === 'month') {
-                // App dates are Gregorian ISO keys, but the report month follows the Persian calendar.
                 const persianMonthKey = date => {
-                    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
-                        year: 'numeric', month: 'numeric'
-                    }).formatToParts(date);
+                    const parts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year: 'numeric', month: 'numeric' }).formatToParts(date);
                     const year = parts.find(part => part.type === 'year')?.value || '';
                     const month = parts.find(part => part.type === 'month')?.value || '';
                     return year + '-' + month;
@@ -3130,6 +3127,8 @@
             const days = [];
             let totalMinutes = 0, totalGoal = 0, activeDays = 0, totalTests = 0, correctTests = 0;
             const subjectStats = new Map();
+            const reportNotes = [];
+            let totalSessions = 0;
             for (let date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
                 const d = new Date(date);
                 const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -3141,121 +3140,210 @@
                 totalMinutes += minutes; totalGoal += goal; totalTests += tests; correctTests += correct;
                 if (minutes > 0) activeDays++;
                 tasks.forEach(task => {
+                    totalSessions++;
                     const actual = getActualStudyMinutes(task);
-                    if (actual <= 0) return;
+                    const planned = Math.max(0, Number(task.duration) || 0);
                     const subject = appState.subjects.find(item => item.id === task.subjectId);
                     const name = subject ? subject.name : 'سایر';
-                    const color = subject && /^#[0-9a-f]{6}$/i.test(subject.color || '') ? subject.color : '#38bdf8';
-                    const prior = subjectStats.get(name) || { name, color, minutes: 0 };
-                    prior.minutes += actual; subjectStats.set(name, prior);
+                    const key = subject ? subject.id : '__other__';
+                    const color = subject && /^#[0-9a-f]{6}$/i.test(subject.color || '') ? subject.color : '#a16207';
+                    const prior = subjectStats.get(key) || { id: key, name, color, planned: 0, minutes: 0, sessions: 0, completedSessions: 0, zeroSessions: 0 };
+                    prior.planned += planned;
+                    prior.minutes += actual;
+                    prior.sessions++;
+                    if (actual > 0) prior.completedSessions++;
+                    else if (task.completed) prior.zeroSessions++;
+                    subjectStats.set(key, prior);
+                    if (typeof task.note === 'string' && task.note.trim()) {
+                        reportNotes.push({
+                            subject: name,
+                            date: d,
+                            topic: typeof task.topic === 'string' ? task.topic : '',
+                            note: task.note
+                        });
+                    }
                 });
                 days.push({ iso, date: d, minutes, goal, tests, label: new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric' }).format(d) });
             }
 
+            const subjects = [...subjectStats.values()].sort((a,b) => b.minutes-a.minutes || a.name.localeCompare(b.name, 'fa'));
+            const topSubject = subjects.find(subject => subject.minutes > 0);
+            const studiedSubjects = subjects.filter(subject => subject.minutes > 0).length;
+            const zeroSubjects = subjects.filter(subject => subject.minutes === 0).length;
+            const percent = totalGoal > 0 ? Math.min(100, Math.round(totalMinutes / totalGoal * 100)) : 0;
+            const average = totalTests > 0 ? Math.round(correctTests / totalTests * 100) : null;
+            const fa = value => toPersianNum(value);
+            const formatMinutes = value => {
+                const n = Math.max(0, Math.round(value || 0));
+                if (n >= 60) return fa(Math.floor(n / 60)) + ' ساعت و ' + fa(n % 60) + ' دقیقه';
+                return fa(n) + ' دقیقه';
+            };
+            const wrapLines = (value, maxWidth, font) => {
+                ctx.font = font;
+                const words = String(value).split(/\s+/);
+                const lines = [];
+                let line = '';
+                words.forEach(word => {
+                    const candidate = line ? line + ' ' + word : word;
+                    if (line && ctx.measureText(candidate).width > maxWidth) {
+                        lines.push(line); line = word;
+                    } else line = candidate;
+                });
+                if (line) lines.push(line);
+                return lines.length ? lines : [''];
+            };
+
+            const tableTop = 1050;
+            const tableHeaderHeight = 58;
+            const tableRowHeight = 58;
+            const tableHeight = tableHeaderHeight + Math.max(1, subjects.length) * tableRowHeight;
+            let notesTop = tableTop + tableHeight + 28;
+            const noteLayout = reportNotes.map(item => {
+                const label = item.subject + (item.topic ? ' • ' + item.topic : '') +
+                    (period === 'day' ? '' : ' • ' + formatJalaliShort(item.date));
+                const lines = wrapLines(item.note, 850, '500 19px Vazirmatn, sans-serif');
+                return { label, lines, height: 38 + lines.length * 29 + 18 };
+            });
+            const notesHeight = reportNotes.length ? 62 + noteLayout.reduce((sum,item)=>sum+item.height,0) : 0;
+            const summaryTop = notesTop + notesHeight + 28;
+            const footerTop = summaryTop + 190;
             const canvas = document.createElement('canvas');
-            canvas.width = 1080; canvas.height = 1440;
+            canvas.width = 1080;
+            canvas.height = Math.max(1720, footerTop + 95);
             const ctx = canvas.getContext('2d');
             if (!ctx) { showToast('ساخت تصویر گزارش ممکن نشد.'); return; }
+
             const rounded = (x, y, w, h, r, fill, stroke) => {
                 ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
                 if (fill) { ctx.fillStyle = fill; ctx.fill(); }
                 if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
             };
-            const text = (value, x, y, size, color, weight = '500', align = 'right') => {
+            const text = (value, x, y, size, color, weight = '500', align = 'right', maxWidth = 920) => {
                 ctx.font = weight + ' ' + size + 'px Vazirmatn, sans-serif';
                 ctx.fillStyle = color; ctx.textAlign = align; ctx.direction = 'rtl';
-                ctx.fillText(String(value), x, y, 920);
+                ctx.fillText(String(value), x, y, maxWidth);
             };
-            const fa = value => toPersianNum(value);
-            const percent = totalGoal > 0 ? Math.min(100, Math.round(totalMinutes / totalGoal * 100)) : 0;
-            const average = totalTests > 0 ? Math.round(correctTests / totalTests * 100) : null;
-            const topSubjects = [...subjectStats.values()].sort((a,b) => b.minutes-a.minutes).slice(0,3);
-            const topSubject = topSubjects[0];
-            const bg = ctx.createLinearGradient(0, 0, 1080, 1440);
-            bg.addColorStop(0, '#081426'); bg.addColorStop(.55, '#111d35'); bg.addColorStop(1, '#172943');
-            ctx.fillStyle = bg; ctx.fillRect(0, 0, 1080, 1440);
-            // Soft ambient light and fine decorative geometry.
-            const glow = ctx.createRadialGradient(860, 110, 20, 860, 110, 560);
-            glow.addColorStop(0, 'rgba(20,184,166,.23)'); glow.addColorStop(1, 'rgba(20,184,166,0)');
-            ctx.fillStyle = glow; ctx.fillRect(0,0,1080,700);
-            ctx.strokeStyle = 'rgba(226,190,112,.18)'; ctx.lineWidth = 2;
+
+            const bg = ctx.createLinearGradient(0, 0, 1080, canvas.height);
+            bg.addColorStop(0, '#f4d8b8'); bg.addColorStop(.52, '#d5a477'); bg.addColorStop(1, '#f0c99e');
+            ctx.fillStyle = bg; ctx.fillRect(0, 0, 1080, canvas.height);
+            const glow = ctx.createRadialGradient(850, 100, 20, 850, 100, 600);
+            glow.addColorStop(0, 'rgba(255,248,235,.82)'); glow.addColorStop(1, 'rgba(255,248,235,0)');
+            ctx.fillStyle = glow; ctx.fillRect(0,0,1080,Math.min(canvas.height,900));
+            ctx.strokeStyle = 'rgba(120,65,30,.13)'; ctx.lineWidth = 2;
             ctx.beginPath(); ctx.arc(90, 90, 48, 0, Math.PI*2); ctx.stroke();
             ctx.beginPath(); ctx.arc(90, 90, 34, 0, Math.PI*2); ctx.stroke();
-            text('درس‌یار', 990, 92, 28, '#d8bd7a', '700');
-            text(title, 990, 174, 54, '#ffffff', '800');
-            text(periodLabel + '  •  ' + (start.getTime() === end.getTime() ? formatJalaliExact(start) : formatJalaliShort(start) + ' تا ' + formatJalaliShort(end)), 990, 226, 23, '#b9c8d9', '500');
 
-            // Hero study-time panel.
-            rounded(64, 280, 952, 350, 34, 'rgba(255,255,255,.075)', 'rgba(226,190,112,.42)');
-            text('زمان مطالعهٔ مفید و واقعی', 950, 340, 25, '#b9c8d9', '600');
-            text(fa(totalMinutes), 950, 478, 116, '#f4d58b', '800');
-            text('دقیقه', 950, 526, 27, '#ffffff', '600');
-            text(totalMinutes >= 60 ? fa(Math.floor(totalMinutes/60)) + ' ساعت و ' + fa(totalMinutes%60) + ' دقیقه تلاش ارزشمند' : 'هر دقیقه، یک قدم رو به جلو', 950, 574, 22, '#c6d5e5');
-            // Circular goal progress.
-            const cx=230, cy=455, radius=112;
-            ctx.lineWidth=19; ctx.lineCap='round'; ctx.strokeStyle='rgba(255,255,255,.13)';
+            text('درس‌یار', 990, 88, 30, '#8a4b22', '800');
+            text(title, 990, 166, 54, '#542b16', '800');
+            const dateLabel = start.getTime() === end.getTime()
+                ? formatJalaliExact(start)
+                : formatJalaliShort(start) + ' تا ' + formatJalaliShort(end);
+            text(periodLabel + '  •  ' + dateLabel, 990, 218, 22, '#795238', '600');
+
+            // Main study summary card.
+            rounded(64, 260, 952, 300, 34, '#fff4e7', '#c18a58');
+            text('زمان مطالعهٔ مفید و واقعی', 950, 320, 25, '#6b3b20', '700');
+            text(fa(totalMinutes), 950, 438, 108, '#16803d', '800');
+            text('دقیقه', 950, 486, 27, '#542b16', '700');
+            text(formatMinutes(totalMinutes) + ' تلاش ارزشمند', 950, 528, 21, '#765036', '600');
+            const cx=230, cy=410, radius=102;
+            ctx.lineWidth=19; ctx.lineCap='round'; ctx.strokeStyle='#e5d4c4';
             ctx.beginPath(); ctx.arc(cx,cy,radius,-Math.PI/2,Math.PI*1.5); ctx.stroke();
             if (totalGoal > 0) {
-                ctx.strokeStyle='#2dd4bf'; ctx.beginPath();
+                ctx.strokeStyle='#16a34a'; ctx.beginPath();
                 ctx.arc(cx,cy,radius,-Math.PI/2,-Math.PI/2+Math.PI*2*percent/100); ctx.stroke();
             }
-            text(totalGoal > 0 ? fa(percent)+'٪' : '—', cx, cy+12, 48, '#ffffff', '800', 'center');
-            text('تحقق هدف', cx, cy+54, 19, '#b9c8d9', '500', 'center');
+            text(totalGoal > 0 ? fa(percent)+'٪' : '—', cx, cy+12, 48, '#245c34', '800', 'center');
+            text('تحقق هدف', cx, cy+52, 19, '#795238', '600', 'center');
 
             // Four compact metric cards.
             const metrics = [
-                ['روزهای فعال', fa(activeDays), 'روز با مطالعه واقعی', '#38bdf8'],
-                ['هدف ثبت‌شده', totalGoal ? fa(totalGoal) : '—', totalGoal ? 'دقیقه هدف' : 'هدف تعیین نشده', '#f4d58b'],
-                ['تعداد تست', fa(totalTests), 'تست ثبت‌شده', '#a78bfa'],
-                ['میانگین پاسخ صحیح', average === null ? '—' : fa(average)+'٪', average === null ? 'داده‌ای ثبت نشده' : 'از کل تست‌ها', '#2dd4bf']
+                ['روزهای فعال', fa(activeDays), 'روز با مطالعه واقعی', '#0ea5a4'],
+                ['هدف ثبت‌شده', totalGoal ? fa(totalGoal) : '—', totalGoal ? 'دقیقه هدف' : 'هدف تعیین نشده', '#b7791f'],
+                ['جلسات مطالعه', fa(totalSessions), 'برنامه ثبت‌شده', '#8b5cf6'],
+                ['میانگین پاسخ صحیح', average === null ? '—' : fa(average)+'٪', average === null ? 'داده‌ای ثبت نشده' : 'از کل تست‌ها', '#0f766e']
             ];
             metrics.forEach((m,i) => {
                 const x=64+i*244;
-                rounded(x, 666, 224, 164, 24, 'rgba(255,255,255,.075)', 'rgba(255,255,255,.07)');
-                ctx.fillStyle=m[3]; ctx.beginPath(); ctx.arc(x+184, 704, 7, 0, Math.PI*2); ctx.fill();
-                text(m[0],x+194,740,19,'#b9c8d9','600');
-                text(m[1],x+194,790,34,'#ffffff','800');
-                text(m[2],x+194,817,15,'#8fa4bb','500');
+                rounded(x, 590, 224, 160, 24, '#fff2e3', '#e2c2a2');
+                ctx.fillStyle=m[3]; ctx.beginPath(); ctx.arc(x+184, 628, 7, 0, Math.PI*2); ctx.fill();
+                text(m[0],x+194,666,18,'#795238','700');
+                text(m[1],x+194,712,32,'#542b16','800');
+                text(m[2],x+194,738,14,'#92735b','500');
             });
 
             // Daily activity chart.
-            rounded(64, 866, 952, 270, 28, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.07)');
-            text('ریتم تلاش تو', 960, 916, 26, '#ffffff', '700');
-            text(period === 'month' ? 'نمای روزهای ماه' : 'مقایسه روزهای بازه', 960, 950, 17, '#8fa4bb');
+            rounded(64, 780, 952, 230, 28, '#fff2e3', '#e2c2a2');
+            text('ریتم تلاش تو', 960, 828, 25, '#542b16', '800');
+            text(period === 'month' ? 'نمای روزهای ماه' : 'مقایسه روزهای بازه', 960, 860, 17, '#92735b', '600');
             const chartDays = days.length > 14 ? days.filter((d,i)=>i%Math.ceil(days.length/14)===0 || i===days.length-1) : days;
             const maxMinutes = Math.max(30, ...chartDays.map(d=>d.minutes));
-            const chartLeft=112, chartRight=960, chartTop=978, chartBottom=1080;
-            ctx.strokeStyle='rgba(255,255,255,.10)'; ctx.lineWidth=1;
+            const chartLeft=112, chartRight=960, chartBottom=952;
+            ctx.strokeStyle='#ead8c6'; ctx.lineWidth=1;
             for(let g=1;g<=2;g++){const y=chartBottom-g*34;ctx.beginPath();ctx.moveTo(chartLeft,y);ctx.lineTo(chartRight,y);ctx.stroke();}
             const slot=(chartRight-chartLeft)/Math.max(1,chartDays.length);
             chartDays.forEach((d,i)=>{
                 const h=d.minutes>0?Math.max(5,(d.minutes/maxMinutes)*86):3;
                 const x=chartLeft+i*slot+slot*.22;
-                rounded(x,chartBottom-h,Math.max(8,slot*.56),h,7,d.minutes>0?'#2dd4bf':'rgba(255,255,255,.15)');
-                if(chartDays.length<=10 || i%2===0) text(d.label,x+slot*.28,1108,15,'#9fb1c5','500','center');
+                rounded(x,chartBottom-h,Math.max(8,slot*.56),h,7,d.minutes>0?'#18b69d':'#d9c7b6');
+                if(chartDays.length<=10 || i%2===0) text(d.label,x+slot*.28,980,14,'#795238','600','center');
             });
 
-            // Subject breakdown.
-            rounded(64, 1170, 952, 174, 26, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.07)');
-            text('درس‌های پربازده', 960, 1215, 24, '#ffffff', '700');
-            if (!topSubjects.length) {
-                text('هنوز زمان مطالعه‌ای برای درس‌ها ثبت نشده است.', 960, 1285, 20, '#a9bbce');
+            // Per-subject details table, including zero-minute entries.
+            rounded(64, tableTop, 952, tableHeight + 2, 26, '#fff4e8', '#c18a58');
+            text('جزئیات درس‌ها', 960, tableTop+38, 26, '#542b16', '800');
+            const gridTop = tableTop + 54;
+            rounded(80, gridTop, 920, tableHeaderHeight, 12, '#7b421f');
+            const colCenters = [908, 724, 540, 356, 172];
+            const headers = ['درس', 'زمان برنامه‌ریزی‌شده', 'زمان مطالعه واقعی', 'وضعیت', 'یادداشت'];
+            headers.forEach((label,i)=>text(label,colCenters[i],gridTop+37,17,'#fff8ef','700','center',178));
+            if (!subjects.length) {
+                text('برای این بازه برنامه‌ای ثبت نشده است.', 960, gridTop+105, 20, '#795238', '600');
             } else {
-                topSubjects.forEach((subject,i)=>{
-                    const y=1260+i*34;
-                    ctx.fillStyle=subject.color; ctx.beginPath(); ctx.arc(930,y-7,7,0,Math.PI*2); ctx.fill();
-                    text(subject.name,900,y,18,'#dce7f3','600');
-                    text(fa(subject.minutes)+' دقیقه',180,y,17,'#f4d58b','600','left');
+                subjects.forEach((subject,index)=>{
+                    const y=gridTop+tableHeaderHeight+index*tableRowHeight;
+                    if(index%2===0) rounded(80,y,920,tableRowHeight,0,'#f8e7d5');
+                    ctx.strokeStyle='#e5c6a8'; ctx.lineWidth=1;
+                    ctx.beginPath(); ctx.moveTo(80,y+tableRowHeight); ctx.lineTo(1000,y+tableRowHeight); ctx.stroke();
+                    const status = subject.minutes > 0 ? 'مطالعه‌شده' :
+                        subject.zeroSessions === subject.sessions ? 'مطالعه صفر' : 'انجام‌نشده';
+                    const statusColor = subject.minutes > 0 ? '#176b36' : '#a33124';
+                    text(subject.name, colCenters[0], y+37, 18, '#542b16', '700', 'center', 170);
+                    text(formatMinutes(subject.planned), colCenters[1], y+37, 17, '#542b16', '600', 'center', 170);
+                    text(formatMinutes(subject.minutes), colCenters[2], y+37, 17, subject.minutes > 0 ? '#16803d' : '#a33124', '700', 'center', 170);
+                    text(status, colCenters[3], y+37, 16, statusColor, '700', 'center', 170);
+                    text(reportNotes.some(note=>note.subject===subject.name) ? 'دارد' : '—', colCenters[4], y+37, 17, '#795238', '700', 'center', 170);
                 });
             }
-            const message = totalMinutes===0 ? 'شروع مسیر مهم‌تر از سرعت آن است؛ اولین دقیقه را ثبت کن.' :
-                totalGoal>0 && percent>=100 ? 'به هدف این بازه رسیدی؛ آفرین به استمرار و پشتکارت!' :
-                totalGoal>0 ? 'هر جلسه تو را به هدفت نزدیک‌تر می‌کند؛ ادامه بده.' :
-                activeDays>=5 ? 'استمرار تو نقطه قوت توست؛ همین مسیر را حفظ کن.' :
-                'پیشرفت از قدم‌های کوچک و پیوسته ساخته می‌شود.';
-            text(message, 990, 1390, 19, '#d8bd7a', '600');
-            ctx.textAlign='left'; ctx.direction='ltr'; ctx.font='14px Vazirmatn, sans-serif'; ctx.fillStyle='#7890aa';
-            ctx.fillText('DARSYAR  •  VERIFIED STUDY LOG', 72, 1390);
+            // Exact, unmodified study notes are displayed below the table.
+            if (reportNotes.length) {
+                rounded(64, notesTop, 952, notesHeight, 24, '#f3eadf', '#8bb1e5');
+                text('یادداشت‌های ثبت‌شده', 960, notesTop+40, 24, '#24446f', '800');
+                let noteY = notesTop + 72;
+                noteLayout.forEach((item,index)=>{
+                    if(index>0){ctx.strokeStyle='#d8c4b1';ctx.beginPath();ctx.moveTo(92,noteY-8);ctx.lineTo(988,noteY-8);ctx.stroke();}
+                    text(item.label, 960, noteY+18, 17, '#6b3b20', '700');
+                    noteY += 43;
+                    item.lines.forEach(line=>{
+                        text(line, 960, noteY, 18, '#3f352d', '500', 'right', 870);
+                        noteY += 29;
+                    });
+                    noteY += 13;
+                });
+            }
+
+            // Summary panel and footer.
+            rounded(64, summaryTop, 952, 160, 26, '#fff1df', '#d0a47d');
+            text('خلاصه عملکرد ' + (period === 'day' ? 'امروز' : period === 'week' ? 'هفته' : 'ماه'), 960, summaryTop+40, 24, '#542b16', '800');
+            const summaryY = summaryTop + 98;
+            text('درس‌های مطالعه‌شده: ' + fa(studiedSubjects) + ' از ' + fa(subjects.length), 950, summaryY, 19, '#6b3b20', '700');
+            text('مجموع زمان واقعی: ' + formatMinutes(totalMinutes), 600, summaryY, 19, '#16803d', '700');
+            text('بدون مطالعه: ' + fa(zeroSubjects), 250, summaryY, 19, '#a33124', '700');
+            if (topSubject) text('بهترین درس: ' + topSubject.name, 950, summaryY+42, 19, '#8a4b22', '700');
+            text('هر جلسه تو را به هدفت نزدیک‌تر می‌کند؛ ادامه بده.', 990, footerTop, 19, '#6b3b20', '700');
+            ctx.textAlign='left'; ctx.direction='ltr'; ctx.font='14px Vazirmatn, sans-serif'; ctx.fillStyle='#795238';
+            ctx.fillText('DARSYAR  •  VERIFIED STUDY LOG', 72, footerTop);
 
             canvas.toBlob(async blob => {
                 if (!blob) { showToast('ساخت تصویر گزارش ناموفق بود.'); return; }
