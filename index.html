@@ -3180,16 +3180,21 @@
             };
             const wrapLines = (value, maxWidth, font) => {
                 ctx.font = font;
-                const words = String(value).split(/\s+/);
+                const sourceLines = String(value).replace(/\r\n?/g, '\n').split('\n');
                 const lines = [];
-                let line = '';
-                words.forEach(word => {
-                    const candidate = line ? line + ' ' + word : word;
-                    if (line && ctx.measureText(candidate).width > maxWidth) {
-                        lines.push(line); line = word;
-                    } else line = candidate;
+                sourceLines.forEach(sourceLine => {
+                    if (!sourceLine) { lines.push(''); return; }
+                    const tokens = sourceLine.match(/\S+\s*/g) || [sourceLine];
+                    let line = '';
+                    tokens.forEach(token => {
+                        const candidate = line + token;
+                        if (line && ctx.measureText(candidate).width > maxWidth) {
+                            lines.push(line.replace(/\s+$/, ''));
+                            line = token.replace(/^\s+/, '');
+                        } else line = candidate;
+                    });
+                    lines.push(line.replace(/\s+$/, ''));
                 });
-                if (line) lines.push(line);
                 return lines.length ? lines : [''];
             };
 
