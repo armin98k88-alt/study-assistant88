@@ -3178,8 +3178,11 @@
                 if (n >= 60) return fa(Math.floor(n / 60)) + ' ساعت و ' + fa(n % 60) + ' دقیقه';
                 return fa(n) + ' دقیقه';
             };
+            const measureCanvas = document.createElement('canvas');
+            const measureCtx = measureCanvas.getContext('2d');
             const wrapLines = (value, maxWidth, font) => {
-                ctx.font = font;
+                if (!measureCtx) return [String(value)];
+                measureCtx.font = font;
                 const sourceLines = String(value).replace(/\r\n?/g, '\n').split('\n');
                 const lines = [];
                 sourceLines.forEach(sourceLine => {
@@ -3188,7 +3191,7 @@
                     let line = '';
                     tokens.forEach(token => {
                         const candidate = line + token;
-                        if (line && ctx.measureText(candidate).width > maxWidth) {
+                        if (line && measureCtx.measureText(candidate).width > maxWidth) {
                             lines.push(line.replace(/\s+$/, ''));
                             line = token.replace(/^\s+/, '');
                         } else line = candidate;
