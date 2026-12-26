@@ -158,6 +158,10 @@
                     <div class="h-1.5 rounded-full bg-white/20 overflow-hidden mt-2" role="progressbar" aria-label="پیشرفت هدف مطالعه روزانه" aria-valuemin="0" aria-valuemax="100">
                         <div id="daily-study-goal-fill" class="h-full rounded-full bg-white transition-all duration-300" style="width:0%"></div>
                     </div>
+                    <div class="flex items-center justify-between gap-2 text-[10px] mt-1.5 px-0.5 text-white/95">
+                        <span id="daily-goal-remaining-text" class="truncate opacity-90"></span>
+                        <span id="next-study-countdown-text" class="font-bold bg-white/15 px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap"></span>
+                    </div>
                     <p id="daily-study-goal-hint" class="text-[10px] text-white/75 mt-1.5">پیشرفت بر اساس زمان واقعی مطالعه ثبت می‌شود.</p>
                 </div>
             </div>
@@ -842,6 +846,7 @@
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
                 if (typeof renderDailyStudyGoal === 'function') renderDailyStudyGoal();
+                if (typeof updateNextStudyCountdown === 'function') updateNextStudyCountdown();
                 queueNativeStudyAlarmSync();
                 return true;
             } catch (error) {
@@ -1602,10 +1607,60 @@
             sendSystemNotification('🎒 وقت آماده‌کردن کیف مدرسه است', list, 'school-bag-' + info.date);
         }
 
+        // شمارش معکوس زنده تا نزدیک‌ترین برنامه مطالعه امروز
+        function formatMinutesHuman(totalMinutes) {
+            const minutes = Math.max(0, Math.floor(Number(totalMinutes) || 0));
+            const hours = Math.floor(minutes / 60);
+            const remainder = minutes % 60;
+            if (hours > 0 && remainder > 0) return `${toPersianNum(hours)} ساعت و ${toPersianNum(remainder)} دقیقه`;
+            if (hours > 0) return `${toPersianNum(hours)} ساعت`;
+            return `${toPersianNum(remainder)} دقیقه`;
+        }
+
+        function updateNextStudyCountdown() {
+            const el = document.getElementById('next-study-countdown-text');
+            if (!el || !appState) return;
+            const todayStr = getTodayDateStr();
+            const todayTasks = appState.tasksByDate[todayStr] || [];
+            const now = new Date();
+            const nowMins = now.getHours() * 60 + now.getMinutes();
+            const upcoming = todayTasks
+                .filter(t => !t.completed && t.startTime)
+                .map(t => {
+                    const [sh, sm] = String(t.startTime).split(':').map(Number);
+                    const startMins = sh * 60 + sm;
+                    let endMins = startMins + Number(t.duration || 0);
+                    if (t.endTime) {
+                        const [eh, em] = String(t.endTime).split(':').map(Number);
+                        endMins = eh * 60 + em;
+                        if (endMins < startMins) endMins += 24 * 60;
+                    }
+                    return { ...t, startMins, endMins };
+                })
+                .sort((a, b) => a.startMins - b.startMins);
+            if (upcoming.length === 0) {
+                const hasAnyCompleted = todayTasks.some(t => t.completed);
+                el.textContent = hasAnyCompleted ? '✅ برنامه‌های امروز تکمیل شد' : '';
+                return;
+            }
+            const activeNow = upcoming.find(t => nowMins >= t.startMins && nowMins < t.endMins);
+            if (activeNow) { el.textContent = '🔥 در حال مطالعه!'; return; }
+            const nextTask = upcoming.find(t => t.startMins > nowMins);
+            if (nextTask) {
+                const diff = nextTask.startMins - nowMins;
+                el.textContent = `⏱️ ${formatMinutesHuman(diff)} تا مطالعه بعدی`;
+                return;
+            }
+            el.textContent = '⏰ برنامه ناتمام در لیست';
+        }
+
         let alarmWatcherInterval = null;
+        let nextStudyCountdownInterval = null;
         let alarmVisibilityListenerAdded = false;
         function startAlarmWatcher() {
             checkScheduledAlarms();
+            updateNextStudyCountdown();
+            if (!nextStudyCountdownInterval) nextStudyCountdownInterval = setInterval(updateNextStudyCountdown, 30000);
             if (!window.__studyAlarmPageHideBound) {
                 window.addEventListener('pagehide', () => {
                     try { localStorage.setItem(ALARM_LAST_CHECK_KEY, String(Date.now())); } catch (error) {}
@@ -1617,6 +1672,7 @@
                 document.addEventListener('visibilitychange', () => {
                     if (document.visibilityState === 'visible') {
                     checkScheduledAlarms();
+                    updateNextStudyCountdown();
                     refreshNativeAlarmStatus().then(status => {
                         if (status?.displayPermission === 'granted' && status.notificationsEnabled !== false) queueNativeStudyAlarmSync();
                     });
@@ -1707,6 +1763,7 @@
             renderExamCountdowns();
             renderStudyStreak();
             renderDailyStudyGoal();
+            updateNextStudyCountdown();
             renderSmartCoachInsights();
             populateSubjectDropdowns();
             renderSubjectsTags();
@@ -2894,6 +2951,7 @@
             const label = document.getElementById('daily-study-goal-label');
             const fill = document.getElementById('daily-study-goal-fill');
             const hint = document.getElementById('daily-study-goal-hint');
+            const remainingText = document.getElementById('daily-goal-remaining-text');
             if (!label || !fill || !hint || !appState) return;
             const today = getTodayDateStr();
             const actual = getDailyActualStudyMinutes(today);
@@ -2910,6 +2968,13 @@
                 : actual >= goal
                     ? 'آفرین! به هدف مطالعه امروز رسیدی؛ اگر خواستی ادامه بده. 🎉'
                     : `${toPersianNum(goal - actual)} دقیقه تا رسیدن به هدف امروز باقی مانده است.`;
+            if (remainingText) {
+                remainingText.textContent = goal <= 0
+                    ? 'هدف روزانه تنظیم نشده'
+                    : actual >= goal
+                        ? '🎯 هدف روزانه تکمیل شد'
+                        : `${toPersianNum(goal - actual)} دقیقه تا هدف`;
+            }
         }
 
         function openDailyGoalModal() {
