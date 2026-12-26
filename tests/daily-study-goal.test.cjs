@@ -68,6 +68,14 @@ assert.match(report, /const planned = Math\.max\(0, Number\(task\.duration\) \|\
 assert.match(report, /subject\.minutes > 0 \? 'مطالعه‌شده'/);
 assert.match(report, /formatMinutes\(subject\.minutes\)/);
 assert.match(report, /'یادداشت‌های ثبت‌شده'/);
+
+assert.match(report, /subject\.minutes === 0/);
+assert.match(report, /مطالعه صفر/);
+assert.match(report, /subject\.planned/);
+assert.match(report, /reportNotes\.push/);
+assert.match(report, /wrapLines\(item\.note/);
+assert.match(report, /canvas\.toBlob\(async blob/);
+
 assert.match(report, /note: task\.note/);
 assert.match(report, /saveStudyReportPng\(blob, fileName\)/);
 assert.match(html, /Pictures\/Study Assistant/);
