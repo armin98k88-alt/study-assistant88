@@ -847,6 +847,7 @@
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
                 if (typeof renderDailyStudyGoal === 'function') renderDailyStudyGoal();
                 if (typeof updateNextStudyCountdown === 'function') updateNextStudyCountdown();
+                if (typeof updateStudyHomeWidget === 'function') updateStudyHomeWidget();
                 queueNativeStudyAlarmSync();
                 return true;
             } catch (error) {
@@ -1617,6 +1618,61 @@
             return `${toPersianNum(remainder)} دقیقه`;
         }
 
+        let studyWidgetRefreshInterval = null;
+        function updateStudyHomeWidget() {
+            const bridge = window.Capacitor?.Plugins?.StudyWidgetBridge;
+            if (!bridge || !appState) return;
+            const today = getTodayDateStr();
+            const tasks = appState.tasksByDate[today] || [];
+            const now = new Date();
+            const nowMinutes = now.getHours() * 60 + now.getMinutes();
+            const candidates = tasks
+                .filter(task => !task.completed && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(task.startTime || ''))
+                .map(task => {
+                    const [hour, minute] = task.startTime.split(':').map(Number);
+                    return { task, minutes: hour * 60 + minute };
+                })
+                .sort((a, b) => a.minutes - b.minutes);
+            const active = candidates.find(item => item.minutes <= nowMinutes &&
+                nowMinutes < item.minutes + Math.max(1, Number(item.task.duration) || 1));
+            const next = candidates.find(item => item.minutes > nowMinutes);
+            const selected = active || next;
+            const subject = selected
+                ? (appState.subjects.find(item => item.id === selected.task.subjectId)?.name || 'درس')
+                : 'مطالعه بعدی مشخص نیست';
+            let targetAt = 0;
+            let status = 'برنامه بعدی ثبت نشده';
+            if (active) {
+                status = 'در حال مطالعه';
+            } else if (next) {
+                const target = new Date();
+                target.setHours(Math.floor(next.minutes / 60), next.minutes % 60, 0, 0);
+                targetAt = target.getTime();
+                status = 'تا مطالعه بعدی';
+            }
+            bridge.update({
+                subjectName: subject,
+                startTime: selected ? selected.task.startTime : '--:--',
+                targetAt,
+                status,
+                todayMinutes: getDailyActualStudyMinutes(today)
+            }).catch(error => console.warn('Study widget update failed:', error));
+        }
+
+        async function handleStudyWidgetLaunchAction() {
+            const bridge = window.Capacitor?.Plugins?.StudyWidgetBridge;
+            if (!bridge) return;
+            try {
+                const result = await bridge.getLaunchAction();
+                if (result?.action === 'start_study') {
+                    switchTab('timer');
+                    if (!isTimerRunning) toggleTimer();
+                }
+            } catch (error) {
+                console.warn('Study widget launch action could not be read:', error);
+            }
+        }
+
         function updateNextStudyCountdown() {
             const el = document.getElementById('next-study-countdown-text');
             if (!el || !appState) return;
@@ -1770,6 +1826,9 @@
             updateGamificationUI();
             setRandomQuote();
             startAlarmWatcher();
+            updateStudyHomeWidget();
+            if (!studyWidgetRefreshInterval) studyWidgetRefreshInterval = setInterval(updateStudyHomeWidget, 30000);
+            handleStudyWidgetLaunchAction();
             queueNativeStudyAlarmSync();
             refreshNativeAlarmStatus();
             if (typeof lucide !== 'undefined') lucide.createIcons();
