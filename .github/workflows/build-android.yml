@@ -18,6 +18,7 @@ on:
       - version-4.0.6-review-management
       - version-4.0.7-live-study-countdown
       - version-4.0.8-visual-reports
+      - version-4.0.9-home-widget
     paths:
       - 'index.html'
       - 'native-alarms.js'
@@ -105,11 +106,25 @@ jobs:
           if not match:
               raise SystemExit("MainActivity package declaration not found")
           package = match.group(1)
-          plugin_names = ["StudyFileSaverPlugin", "StudyAlarmSettingsPlugin"]
+          plugin_names = ["StudyFileSaverPlugin", "StudyAlarmSettingsPlugin", "StudyWidgetBridgePlugin"]
           for plugin_name in plugin_names:
               plugin_source = Path(f"android-custom/{plugin_name}.java").read_text()
               plugin_source = re.sub(r"^package\s+[A-Za-z0-9_.]+;", "package " + package + ";", plugin_source, count=1, flags=re.M)
               (main.parent / f"{plugin_name}.java").write_text(plugin_source)
+
+          provider_source = Path("android-custom/DarsyarWidgetProvider.java").read_text()
+          provider_source = re.sub(r"^package\s+[A-Za-z0-9_.]+;", "package " + package + ";", provider_source, count=1, flags=re.M)
+          (main.parent / "DarsyarWidgetProvider.java").write_text(provider_source)
+
+          resource_root = Path("android-custom/res")
+          target_root = Path("android/app/src/main/res")
+          for folder in ["layout", "xml", "drawable", "values"]:
+              source_folder = resource_root / folder
+              if source_folder.exists():
+                  (target_root / folder).mkdir(parents=True, exist_ok=True)
+                  for resource in source_folder.iterdir():
+                      (target_root / folder / resource.name).write_bytes(resource.read_bytes())
+
           missing = [name for name in plugin_names if f"registerPlugin({name}.class)" not in text]
           if missing:
               if "import android.os.Bundle;" not in text:
@@ -125,15 +140,15 @@ jobs:
       - name: Sync Capacitor plugins
         run: npx cap sync android
 
-      - name: Set Android app version 4.0.8
+      - name: Set Android app version 4.0.9
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 15', s, count=1)
-          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "4.0.8"', s, count=1)
+          s, code_count = re.subn(r'versionCode\s+\d+', 'versionCode 16', s, count=1)
+          s, name_count = re.subn(r"versionName\s+['\"][^'\"]+['\"]", 'versionName "4.0.9"', s, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit("Could not safely set Android versionCode/versionName")
           p.write_text(s)
@@ -153,6 +168,29 @@ jobs:
               if marker not in s:
                   raise SystemExit("Android manifest marker not found")
               s = s.replace(marker, marker + chr(10) + "    " + permissions, 1)
+          p.write_text(s)
+          PY
+
+      - name: Register Darsyar home screen widget
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          receiver = '''
+              <receiver
+                  android:name=".DarsyarWidgetProvider"
+                  android:label="درس‌یار"
+                  android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                  </intent-filter>
+                  <meta-data
+                      android:name="android.appwidget.provider"
+                      android:resource="@xml/darsyar_widget_info" />
+              </receiver>'''
+          if "DarsyarWidgetProvider" not in s:
+              s = s.replace("</application>", receiver + "\\n    </application>", 1)
           p.write_text(s)
           PY
 
