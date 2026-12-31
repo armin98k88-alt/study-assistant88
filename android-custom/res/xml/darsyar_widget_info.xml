@@ -8,4 +8,4 @@
     android:initialLayout="@layout/darsyar_widget"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:description="@string/darsyar_widget_description" />
+    android:description="@string/darsyar_home_widget_description" />
