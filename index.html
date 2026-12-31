@@ -1627,7 +1627,7 @@
             const now = new Date();
             const nowMinutes = now.getHours() * 60 + now.getMinutes();
             const candidates = tasks
-                .filter(task => !task.completed && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(task.startTime || ''))
+                .filter(task => !task.completed && /^([01]\d|2[0-3]):[0-5]\d$/.test(task.startTime || ''))
                 .map(task => {
                     const [hour, minute] = task.startTime.split(':').map(Number);
                     return { task, minutes: hour * 60 + minute };
