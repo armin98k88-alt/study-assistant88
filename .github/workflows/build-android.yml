@@ -190,7 +190,7 @@ jobs:
                       android:resource="@xml/darsyar_widget_info" />
               </receiver>'''
           if "DarsyarWidgetProvider" not in s:
-              s = s.replace("</application>", receiver + "\\n    </application>", 1)
+              s = s.replace("</application>", receiver + "\n    </application>", 1)
           p.write_text(s)
           PY
 
